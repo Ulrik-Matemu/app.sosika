@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { collection, query, where, getDocs } from "firebase/firestore";
-import { db } from "../../firebase";
+import { fetchPhotoSubmissionStatus } from "../../services/workerApi";
 import Navbar from "../../components/my-components/navbar";
 import Segmented from "../../components/my-components/Segmented";
-import { useOrders, OrderRecord, getPhoneVariations } from "../../context/OrdersContext";
+import { useOrders, OrderRecord } from "../../context/OrdersContext";
 import { useCartContext } from "../../context/cartContext";
 import UploadFoodPhotoModal from "../../components/my-components/UploadFoodPhotoModal";
 import {
@@ -36,32 +35,25 @@ export default function OrdersPage() {
     menuItemName: string;
   } | null>(null);
 
+  const pastOrderIdsKey = pastOrders.map((o) => o.orderId).filter(Boolean).slice(0, 30).join(",");
+
   useEffect(() => {
     if (!userPhone) return;
     const fetchSubmissions = async () => {
       try {
-        const variations = getPhoneVariations(userPhone);
-        if (variations.length === 0) return;
-
-        const q = query(
-          collection(db, "food_photo_submissions"),
-          where("phone", "in", variations.slice(0, 10))
-        );
-        const snap = await getDocs(q);
-        const keys = new Set<string>();
-        snap.forEach((d) => {
-          const data = d.data();
-          if (data.orderId && data.menuItemId) {
-            keys.add(`${data.orderId}_${data.menuItemId}`);
-          }
-        });
+        // Server-side lookup by the customer's own order ids — listing
+        // food_photo_submissions from the client is no longer allowed.
+        const orderIds = pastOrderIdsKey ? pastOrderIdsKey.split(",") : [];
+        if (orderIds.length === 0) return;
+        const { submitted } = await fetchPhotoSubmissionStatus(orderIds);
+        const keys = new Set<string>(submitted);
         setSubmittedKeys(keys);
       } catch (err) {
         console.warn("[OrdersPage] Failed to fetch photo submissions:", err);
       }
     };
     fetchSubmissions();
-  }, [userPhone, photoModalOpen]);
+  }, [userPhone, photoModalOpen, pastOrderIdsKey]);
 
   const openPhotoModal = (order: OrderRecord, item: any) => {
     setTargetPhotoItem({

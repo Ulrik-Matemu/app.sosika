@@ -197,7 +197,7 @@ export default function SettingsPage() {
     }
     setLocalError(null);
     setBusy(true);
-    await initializeNotifications(user?.uid ?? userPhone ?? "guest_user", true, userPhone);
+    await initializeNotifications(user?.uid ?? userPhone ?? "guest_user", true);
     setPermission(notificationPermission());
     setBusy(false);
   };

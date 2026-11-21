@@ -21,7 +21,9 @@ import { useDropCountdown } from "../../hooks/useDropCountdown";
 import { useWallet } from "../../context/WalletContext";
 import { usePlatformConfig } from "../../hooks/usePlatformConfig";
 import { formatTZPhoneNumber } from "../../hooks/useCart";
-import { sendMesejiSMS } from "../../services/meseji";
+import { notifyOrderPlaced } from "../../services/workerApi";
+import { newCustomerKey, saveOrderKey, currentPushToken } from "../../lib/orderKeys";
+import { isValidTZPhone } from "../../lib/phone";
 import emailjs from "@emailjs/browser";
 import TopUpWalletModal from "../../components/my-components/TopUpWalletModal";
 import Navbar from "../../components/my-components/navbar";
@@ -210,10 +212,10 @@ export default function BiryaniPage() {
 
   const handlePlaceOrder = async () => {
     if (!checkoutItem) return;
-    if (!phoneInput.trim()) {
+    if (!isValidTZPhone(phoneInput)) {
       Swal.fire({
         title: "Phone Required",
-        text: "Please enter your phone number so we can reach you for delivery.",
+        text: "Please enter a valid Tanzanian mobile number (e.g. 0712 345 678) so we can reach you for delivery.",
         icon: "warning",
         confirmButtonColor: "#00bfff",
       });
@@ -248,6 +250,8 @@ export default function BiryaniPage() {
     try {
       const orderRef = doc(collection(db, "orders"));
       const generatedOrderId = orderRef.id;
+      const customerKey = await newCustomerKey();
+      const pushToken = currentPushToken();
 
       const isFriday = countdown.isLive;
       const targetDate = isFriday ? new Date().toISOString().split("T")[0] : getNextFridayTarget().toISOString().split("T")[0];
@@ -289,6 +293,8 @@ export default function BiryaniPage() {
         isFridayPreOrder: !isFriday,
         scheduledForDate: targetDate,
         customInstructions: checkoutItem.details,
+        customerKeyHash: customerKey.hash,
+        ...(pushToken ? { pushToken } : {}),
       };
 
       await setDoc(orderRef, orderData);
@@ -342,35 +348,10 @@ export default function BiryaniPage() {
         console.warn("Failed to send vendor email:", err);
       }
 
-      // 3. Send Admin SMS via Meseji
-      const adminSMS = `New Friday Biryani ${!isFriday ? "Pre-Order" : "Order"}!\nOrder ID: ${generatedOrderId}\nVendor: ${checkoutItem.vendor_name}\nItem: ${checkoutItem.name}\nTotal: TZS ${totalAmount.toLocaleString()}\nCustomer: +${formattedPhone}\nLocation: ${userLocation.address || "Arusha"}`;
-      sendMesejiSMS("255778903468", adminSMS, generatedOrderId);
-
-      // 4. Send Customer SMS via Meseji
-      const customerSMS = isFriday
-        ? `Habari! Oda yako ya Friday Biryani imepokelewa kwa ufanisi.\nOda ID: ${generatedOrderId}\nJumla: TZS ${totalAmount.toLocaleString()}\nTunaiandaa sasa hivi. Ahsante!`
-        : `Habari! Pre-order yako ya Friday Biryani imepokelewa kwa ufanisi.\nOda ID: ${generatedOrderId}\nJumla: TZS ${totalAmount.toLocaleString()}\nSiku ya Delivery: Ijumaa (${targetDate}). Ahsante!`;
-      sendMesejiSMS(formattedPhone, customerSMS, generatedOrderId);
-
-      // 5. Send Vendor SMS via Meseji if subscribed
-      try {
-        const vRef = doc(db, "vendors", checkoutItem.vendor_id);
-        const vSnap = await getDoc(vRef);
-        if (vSnap.exists()) {
-          const vData = vSnap.data();
-          const isPremium = vData?.subscription?.tier === "premium";
-          const hasSmsFeature = vData?.subscription?.features_enabled?.sms_notifications === true;
-          if (isPremium || hasSmsFeature) {
-            const vendorPhone = vData?.phone || vData?.listing_data?.phone || vData?.auth_info?.phone_number;
-            if (vendorPhone) {
-              const vendorSMS = `New Biryani Order Received!\nOrder ID: ${generatedOrderId}\nItem: ${checkoutItem.name}\nCustomer: +${formattedPhone}`;
-              sendMesejiSMS(vendorPhone, vendorSMS, generatedOrderId);
-            }
-          }
-        }
-      } catch (err) {
-        console.warn("Failed to send vendor SMS:", err);
-      }
+      // 3. Order-placed SMS (ops, customer, SMS-enabled vendor) is composed
+      // and sent server-side — workers/src/routes/orderNotifications.ts.
+      saveOrderKey(generatedOrderId, customerKey.key);
+      notifyOrderPlaced(generatedOrderId).catch((err) => console.warn("Order-placed notification failed:", err));
 
       posthog.capture("biryani_order_placed", {
         order_id: generatedOrderId,

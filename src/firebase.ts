@@ -35,6 +35,10 @@ const auth = getAuth(app);
 const customerAuth = getAuth(customerApp);
 const provider = new GoogleAuthProvider();
 const db = getFirestore(app);
+// Firestore authenticates with the auth instance of the app it belongs to, so
+// writes that must carry the customer's phone-auth token (fcm_tokens with a
+// verifiedPhone) go through the customer app.
+const customerDb = getFirestore(customerApp);
 const storage = getStorage(app);
 
 export const onMessageListener = () =>
@@ -54,5 +58,5 @@ export const onMessageListener = () =>
     });
   });
 
-export { messaging, getToken, onMessage, auth, customerAuth, provider, analytics, logEvent, db, storage };
+export { messaging, getToken, onMessage, auth, customerAuth, provider, analytics, logEvent, db, customerDb, storage };
 

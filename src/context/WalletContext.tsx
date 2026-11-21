@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { doc, onSnapshot, collection, query, where } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { useOrders } from "./OrdersContext";
 import { toE164 } from "../lib/phone";
+import { fetchWalletTransactions } from "../services/workerApi";
 
 /**
  * E.164 form, `+255…` — the shape `wallets/{phone}` document ids use.
@@ -76,29 +77,6 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     );
 
-    // 2. Stream transactions for user phone
-    const phonesToMatch = [formattedPhone, rawDigitsPhone].filter(Boolean) as string[];
-    const q = query(
-      collection(db, "wallet_transactions"),
-      where("phone", "in", phonesToMatch)
-    );
-    const unsubTx = onSnapshot(
-      q,
-      (snap) => {
-        const list: WalletTransaction[] = [];
-        snap.forEach((d) => list.push({ id: d.id, ...d.data() } as WalletTransaction));
-        list.sort((a, b) => {
-          const tA = a.timestamp?.seconds ? a.timestamp.seconds * 1000 : new Date(a.timestamp || 0).getTime();
-          const tB = b.timestamp?.seconds ? b.timestamp.seconds * 1000 : new Date(b.timestamp || 0).getTime();
-          return tB - tA;
-        });
-        setTransactions(list);
-      },
-      (err) => {
-        console.warn("[WalletContext] Transactions stream error:", err);
-      }
-    );
-
     // Photo-reward crediting now happens server-side: the
     // onFoodPhotoApproved Cloud Function trigger (functions/src/wallet.ts)
     // credits the wallet the moment an admin approves a submission, reading
@@ -108,9 +86,25 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     return () => {
       unsubWallet();
-      unsubTx();
     };
   }, [formattedPhone, rawDigitsPhone]);
+
+  // Transaction history comes from the Worker (workers/src/routes/
+  // customerReads.ts): firestore.rules no longer allow listing
+  // wallet_transactions from the client, since that let anyone dump every
+  // customer's history. Re-fetched whenever the live balance changes.
+  useEffect(() => {
+    if (!formattedPhone) return;
+    let cancelled = false;
+    fetchWalletTransactions(formattedPhone)
+      .then((r) => {
+        if (!cancelled) setTransactions(r.transactions as unknown as WalletTransaction[]);
+      })
+      .catch((err) => console.warn("[WalletContext] Transactions fetch error:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [formattedPhone, balance]);
 
   // Wallet writes (debiting at checkout, crediting rewards/top-ups/refunds)
   // are server-authoritative — see functions/src/wallet.ts. This context is

@@ -66,8 +66,34 @@ export function triggerDailyRecipeGeneration(resetQuota = false) {
   );
 }
 
-export function sendSmsViaWorker(data: { toPhone: string; message: string; orderId: string }) {
-  return callWorker<{ success: boolean; message?: string }>("/sendSms", data);
+// ---------------------------------------------------------------------------
+// Customer order notifications & reads (workers/src/routes/orderNotifications.ts,
+// customerReads.ts). The server composes every SMS; the client only names the
+// order. There is no endpoint that relays client-written SMS text any more.
+// ---------------------------------------------------------------------------
+
+/** Ask the server to send the "order placed" SMS (ops, customer, SMS-enabled vendors). Idempotent per order. */
+export function notifyOrderPlaced(orderId: string) {
+  return callWorker<{ success: boolean; sent: number; reason?: string }>("/orderPlaced", { orderId });
+}
+
+/** The 4-digit handover code, revealed only to the device that placed the order. */
+export function getDeliveryCode(orderId: string, customerKey: string) {
+  return callWorker<{ success: boolean; code: string | null }>("/orderDeliveryCode", { orderId, customerKey });
+}
+
+/** SMS the handover code to the phone on the order (rate-limited server-side). */
+export function requestDeliveryCodeSms(orderId: string) {
+  return callWorker<{ success: boolean; reason?: string }>("/sendDeliveryCodeSms", { orderId });
+}
+
+export function fetchWalletTransactions(phone: string) {
+  return callWorker<{ success: boolean; transactions: Record<string, unknown>[] }>("/walletTransactions", { phone });
+}
+
+/** `${orderId}_${menuItemId}` keys that already have a photo submission. */
+export function fetchPhotoSubmissionStatus(orderIds: string[]) {
+  return callWorker<{ success: boolean; submitted: string[] }>("/photoSubmissionStatus", { orderIds });
 }
 
 export function semanticSearchMenuItems(data: { query: string; candidateItemIds: string[] }) {

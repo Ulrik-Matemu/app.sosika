@@ -6,8 +6,9 @@ import { collection, serverTimestamp, doc, getDoc, runTransaction, setDoc } from
 import { useLocationStorage } from './useLocationStorage';
 import { calculateDistance, fetchVendorGeolocation } from '../pages/mood/api/mood-api';
 import posthog from './../lib/posthog';
-import { toDigits } from '../lib/phone';
-import { sendMesejiSMS } from '../services/meseji';
+import { toDigits, isValidTZPhone } from '../lib/phone';
+import { notifyOrderPlaced } from '../services/workerApi';
+import { newCustomerKey, saveOrderKey, currentPushToken } from '../lib/orderKeys';
 import { usePlatformConfig } from './usePlatformConfig';
 
 emailjs.init(import.meta.env.VITE_EMAILJS_USER_ID);
@@ -332,8 +333,8 @@ export function useCart() {
       cancelButtonText: 'Cancel',
       inputValidator: (value) => {
         if (!value) return 'Phone number is required';
-        const cleaned = value.replace(/\D/g, '');
-        if (cleaned.length < 7) return 'Please enter a valid phone number';
+        // Must match the order-create rule in firestore.rules (255 + 6/7 + 8 digits).
+        if (!isValidTZPhone(value)) return 'Please enter a valid Tanzanian mobile number, e.g. 0712 345 678';
         return null;
       }
     });
@@ -450,6 +451,8 @@ export function useCart() {
       // Pre-allocate DocumentReference and order ID
       const orderRef = doc(collection(db, 'orders'));
       const generatedOrderId = orderRef.id;
+      const customerKey = await newCustomerKey();
+      const pushToken = currentPushToken();
 
       // Save order to Firestore
       const orderData = {
@@ -477,6 +480,10 @@ export function useCart() {
         deliveryOption: selectedDeliveryOption,
         vendor_name: vendorName,
         vendor_ids: uniqueVendorIds,
+        // Proves this device placed the order (see src/lib/orderKeys.ts).
+        customerKeyHash: customerKey.hash,
+        // Order-status pushes go to the device that placed the order.
+        ...(pushToken ? { pushToken } : {}),
       };
 
       let docRef = orderRef;
@@ -613,53 +620,12 @@ export function useCart() {
         }
       }
 
-      // --- BEGIN MESEJI SMS NOTIFICATIONS ---
-
-      // A. Prepare line items summary for standard SMS length limit
-      const adminItemsText = cart
-        .map(item => `${item.quantity}x ${item.name}`)
-        .join(', ');
-
-      // B. Send notification to the 2 Admin numbers in one operation
-      const ADMIN_PHONES = '255778903468'; // Remember to return Abbas
-      const adminSMSMessage = `New Sosika Order!\nOrder ID: ${docRef.id}\nVendor: ${vendorName}\nItems: ${adminItemsText}\nTotal: TZS ${orderTotal}\nCustomer: +${formattedPhone}\nLocation: ${displayLocation}`;
-
-      sendMesejiSMS(ADMIN_PHONES, adminSMSMessage, docRef.id);
-
-      // C. Send order confirmation to Customer
-      const customerSMSMessage = `Habari! Oda yako ya Sosika imepokelewa kwa ufanisi.\nOda ID: ${docRef.id}\nJumla: TZS ${orderTotal}\nTunakujulisha punde itakapothibitishwa. Ahsante!`;
-
-      sendMesejiSMS(formattedPhone, customerSMSMessage, docRef.id);
-
-      // D. Send SMS notification to Premium Vendors (subscription-gated)
-      for (const vid of uniqueVendorIds) {
-        try {
-          const vRef = doc(db, 'vendors', vid);
-          const vSnap = await getDoc(vRef);
-          if (vSnap.exists()) {
-            const vData = vSnap.data();
-            const isPremium = vData?.subscription?.tier === 'premium';
-            const hasSmsFeature = vData?.subscription?.features_enabled?.sms_notifications === true;
-
-            if (isPremium || hasSmsFeature) {
-              const vendorPhone = vData?.phone || vData?.listing_data?.phone || vData?.auth_info?.phone_number;
-              if (vendorPhone) {
-                const formattedVendorPhone = formatTZPhoneNumber(vendorPhone);
-                const vendorItemsText = cart
-                  .filter(item => item.vendor_id === vid)
-                  .map(item => `${item.quantity}x ${item.name}`)
-                  .join(', ');
-                const vName = vData?.name || vData?.listing_data?.name || 'Vendor';
-                const vendorSMSMessage = `Sosika: ${vName} unayo Oda Mpya! 🔔\nOda: ${docRef.id}\nBidhaa: ${vendorItemsText}\nJumla: TZS ${orderTotal}\nMteja: +${formattedPhone}\nMahali: ${displayLocation}\nFungua Sosika Console kuthibitisha.`;
-
-                sendMesejiSMS(formattedVendorPhone, vendorSMSMessage, docRef.id);
-              }
-            }
-          }
-        } catch (err) {
-          console.warn(`Failed to send vendor SMS for ${vid}:`, err);
-        }
-      }
+      // Order-placed SMS (ops, customer, SMS-enabled vendors) is composed and
+      // sent by the server from the saved order — see
+      // workers/src/routes/orderNotifications.ts. Best-effort: a failure here
+      // must not tell the customer their (already saved) order failed.
+      saveOrderKey(docRef.id, customerKey.key);
+      notifyOrderPlaced(docRef.id).catch(err => console.warn('Order-placed notification failed:', err));
 
       // Save to local device order history
       try {

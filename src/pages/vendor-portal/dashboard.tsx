@@ -1344,8 +1344,10 @@ function LiveOrdersView({
       const updates: any = { status };
       if (status === "preparing") updates.acceptedAt = serverTimestamp();
       if (status === "declined") updates.declinedAt = serverTimestamp();
-      if (status === "ready_for_pickup") updates.pickedUpAt = serverTimestamp();
-      if (status === "delivered") updates.deliveredAt = serverTimestamp();
+      // pickedUpAt / deliveredAt belong to the rider flow (set server-side);
+      // firestore.rules only let vendors move pending → preparing/declined
+      // and preparing → ready_for_pickup/declined.
+      if (status === "ready_for_pickup") updates.readyAt = serverTimestamp();
 
       await updateDoc(orderRef, updates);
       toast({ title: "Order Pipeline Synced", description: `Order status set to ${status}.` });

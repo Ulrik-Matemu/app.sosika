@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { UploadCloud, CheckCircle2, AlertCircle, Loader2, ShieldCheck } from "lucide-react";
-import { collection, addDoc, getDocs, query, where, serverTimestamp } from "firebase/firestore";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { fetchPhotoSubmissionStatus } from "../../services/workerApi";
 import { db } from "../../firebase";
 import BottomSheet from "./BottomSheet";
 
@@ -43,17 +44,10 @@ export default function UploadFoodPhotoModal({
       setCheckingExisting(true);
       setError(null);
       try {
-        const q = query(
-          collection(db, "food_photo_submissions"),
-          where("orderId", "==", orderId),
-          where("menuItemId", "==", menuItemId)
-        );
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          setAlreadySubmitted(true);
-        } else {
-          setAlreadySubmitted(false);
-        }
+        // Server-side check (covers legacy random-id submissions too);
+        // listing food_photo_submissions from the client is no longer allowed.
+        const { submitted } = await fetchPhotoSubmissionStatus([orderId]);
+        setAlreadySubmitted(submitted.includes(`${orderId}_${menuItemId}`));
       } catch (err) {
         console.warn("[UploadFoodPhotoModal] Check existing error:", err);
       } finally {
@@ -114,13 +108,8 @@ export default function UploadFoodPhotoModal({
 
     try {
       // Re-verify strictly that no duplicate submission exists
-      const doubleCheckQ = query(
-        collection(db, "food_photo_submissions"),
-        where("orderId", "==", orderId),
-        where("menuItemId", "==", menuItemId)
-      );
-      const doubleCheckSnap = await getDocs(doubleCheckQ);
-      if (!doubleCheckSnap.empty) {
+      const { submitted } = await fetchPhotoSubmissionStatus([orderId]);
+      if (submitted.includes(`${orderId}_${menuItemId}`)) {
         setAlreadySubmitted(true);
         throw new Error("A photo for this item has already been submitted.");
       }
@@ -133,7 +122,10 @@ export default function UploadFoodPhotoModal({
       // client write. The onFoodPhotoApproved Cloud Function trigger reads
       // the true amount from system_settings/global.photoRewardAmount when
       // an admin approves the submission (see functions/src/wallet.ts).
-      await addDoc(collection(db, "food_photo_submissions"), {
+      // Deterministic id: firestore.rules only allow creating
+      // food_photo_submissions/{orderId}_{menuItemId}, and never overwriting
+      // it, so a double tap or a second attempt can't create a duplicate.
+      await setDoc(doc(db, "food_photo_submissions", `${orderId}_${menuItemId}`), {
         submissionKey: `${orderId}_${menuItemId}`, // Unique compound key
         orderId,
         phone,

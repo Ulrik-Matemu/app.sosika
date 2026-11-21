@@ -1,5 +1,5 @@
-import { messaging, getToken, db, customerAuth } from "../firebase";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { messaging, getToken, customerAuth, customerDb } from "../firebase";
+import { doc, setDoc, serverTimestamp, deleteField } from "firebase/firestore";
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY;
 
@@ -21,8 +21,7 @@ export const notificationPermission = (): NotificationPermission | "unsupported"
  */
 export const initializeNotifications = async (
   userId: string,
-  promptIfNeeded = false,
-  phone?: string | null
+  promptIfNeeded = false
 ): Promise<string | null> => {
   try {
     if (!notificationsSupported()) {
@@ -46,7 +45,7 @@ export const initializeNotifications = async (
     });
 
     if (token) {
-      await saveTokenToFirestore(userId, token, phone);
+      await saveTokenToFirestore(userId, token);
       localStorage.setItem("fcmToken", token);
     }
 
@@ -83,14 +82,24 @@ export const getActiveCustomerPhone = (): string | null => {
  * A token is already unique per device+browser, which is exactly the grain
  * push targeting needs.
  */
-export const saveTokenToFirestore = async (userId: string, token: string, phone?: string | null) => {
+export const saveTokenToFirestore = async (userId: string, token: string) => {
+  // Phone targeting only trusts a number proven by phone sign-in: the doc gets
+  // `verifiedPhone` from the customer's phone-auth session, and
+  // firestore.rules reject it unless it equals that session's
+  // phone_number claim. A typed/guest phone is no longer written — any
+  // device could claim any number with it and receive that customer's
+  // pushes. Order-status pushes reach guests via the order's own pushToken
+  // (stamped at checkout, see src/lib/orderKeys.ts) instead.
+  const verifiedPhone = customerAuth.currentUser?.phoneNumber || null;
   try {
+    // Written through the customer app so the request carries the customer's
+    // phone-auth token (the default app carries admin/vendor/rider sessions).
     await setDoc(
-      doc(db, "fcm_tokens", token),
+      doc(customerDb, "fcm_tokens", token),
       {
         token,
         userId,
-        ...(phone ? { phone } : {}),
+        verifiedPhone: verifiedPhone ?? deleteField(),
         updatedAt: serverTimestamp(),
         platform: "web",
         userAgent: navigator.userAgent,
