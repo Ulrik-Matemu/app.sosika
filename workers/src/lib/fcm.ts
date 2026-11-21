@@ -8,6 +8,7 @@
 import type { Env } from "./env";
 import { firestoreServiceAccount } from "./env";
 import { FirestoreClient, getAccessToken } from "./firestoreRest";
+import { normalizePhone } from "./phone";
 
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const CONCURRENCY = 20;
@@ -77,15 +78,35 @@ export async function sendToTopic(env: Env, topic: string, notification: PushNot
 }
 
 /**
- * Finds every device registered for a phone number (fcm_tokens.phone — see
- * src/services/push-notifications.tsx) and pushes to all of them. A phone
- * with no tagged devices yet (not re-registered since this field was added,
- * or push never enabled) just means zero tokens found — never an error, so
- * callers can fire this best-effort without special-casing "no devices".
+ * Pushes to devices whose phone ownership was proven: fcm_tokens docs carry
+ * `verifiedPhone` (E.164) only when written by a session whose phone-auth
+ * token matches it (enforced in firestore.rules). The legacy, unverified
+ * `phone` field is ignored — any device could claim any number with it.
+ * Zero devices is never an error, so callers can fire this best-effort.
  */
 export async function sendPushToPhone(env: Env, db: FirestoreClient, phone: string, notification: PushNotification): Promise<{ success: number; failure: number }> {
-  if (!phone) return { success: 0, failure: 0 };
-  const tokenDocs = await db.queryEquals<{ token?: string }>("fcm_tokens", [{ field: "phone", value: phone }]);
-  const tokens = tokenDocs.map((d) => d.data.token).filter((t): t is string => Boolean(t));
+  const tokens = await verifiedTokensForPhone(db, phone);
   return sendToTokens(env, tokens, notification);
+}
+
+async function verifiedTokensForPhone(db: FirestoreClient, phone: string): Promise<string[]> {
+  if (!phone) return [];
+  const tokenDocs = await db.queryEquals<{ token?: string }>("fcm_tokens", [{ field: "verifiedPhone", value: normalizePhone(phone) }]);
+  return tokenDocs.map((d) => d.data.token).filter((t): t is string => Boolean(t));
+}
+
+/**
+ * Pushes to the customer of an order: the device that placed it (its token
+ * is stamped on the order at creation, and orders aren't client-updatable,
+ * so nobody else can attach theirs) plus any phone-verified devices.
+ */
+export async function sendPushToOrderCustomer(
+  env: Env,
+  db: FirestoreClient,
+  order: { phone?: unknown; pushToken?: unknown },
+  notification: PushNotification
+): Promise<{ success: number; failure: number }> {
+  const tokens = new Set(await verifiedTokensForPhone(db, typeof order.phone === "string" ? order.phone : ""));
+  if (typeof order.pushToken === "string" && order.pushToken) tokens.add(order.pushToken);
+  return sendToTokens(env, [...tokens], notification);
 }

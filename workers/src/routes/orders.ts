@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { firestoreServiceAccount } from "../lib/env";
 import { FirestoreClient } from "../lib/firestoreRest";
-import { sendPushToPhone } from "../lib/fcm";
+import { sendPushToOrderCustomer } from "../lib/fcm";
 import { requireAuth } from "../lib/adminGuard";
 import { invalidArgument, permissionDenied } from "../lib/errors";
 
@@ -39,7 +39,7 @@ orderRoutes.post("/notifyOrderStatus", requireAuth, async (c) => {
   if (!body.orderId) throw invalidArgument("orderId is required.");
 
   const db = new FirestoreClient(c.env.FIREBASE_PROJECT_ID, firestoreServiceAccount(c.env));
-  const order = await db.getDoc<{ status?: string; phone?: string; vendor_name?: string; vendor_ids?: string[] }>(`orders/${body.orderId}`);
+  const order = await db.getDoc<{ status?: string; phone?: string; pushToken?: string; vendor_name?: string; vendor_ids?: string[] }>(`orders/${body.orderId}`);
   if (!order) return c.json({ success: true, notified: false, reason: "Order not found." });
 
   const user = c.get("user")!;
@@ -54,13 +54,12 @@ orderRoutes.post("/notifyOrderStatus", requireAuth, async (c) => {
     return c.json({ success: true, notified: false, reason: `No notification configured for status "${status}".` });
   }
 
-  const phone = order.phone;
-  if (!phone) {
-    return c.json({ success: true, notified: false, reason: "Order has no phone on file." });
+  if (!order.phone && !order.pushToken) {
+    return c.json({ success: true, notified: false, reason: "Order has no phone or device on file." });
   }
 
   const notification = compose(order.vendor_name || "the vendor");
-  const result = await sendPushToPhone(c.env, db, phone, { ...notification, url: "/orders" });
+  const result = await sendPushToOrderCustomer(c.env, db, order, { ...notification, url: "/orders" });
 
   return c.json({ success: true, notified: result.success > 0, devicesReached: result.success, devicesFailed: result.failure });
 });

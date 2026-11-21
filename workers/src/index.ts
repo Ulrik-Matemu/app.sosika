@@ -7,10 +7,11 @@ import { sendNotificationRoutes } from "./routes/sendNotification";
 import { recipeRoutes, runDailyRecipeGenerationJob } from "./routes/recipes";
 import { walletRoutes } from "./routes/wallet";
 import { reviewRoutes } from "./routes/reviews";
-import { smsRoutes } from "./routes/sms";
 import { menuEmbeddingRoutes } from "./routes/menuEmbeddings";
 import { semanticSearchRoutes } from "./routes/semanticSearch";
 import { orderRoutes } from "./routes/orders";
+import { orderNotificationRoutes } from "./routes/orderNotifications";
+import { customerReadRoutes } from "./routes/customerReads";
 import { reconcilePhotoRewards } from "./scheduled/reconcilePhotoRewards";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -32,10 +33,11 @@ app.route("/", sendNotificationRoutes);
 app.route("/", recipeRoutes);
 app.route("/", walletRoutes);
 app.route("/", reviewRoutes);
-app.route("/", smsRoutes);
 app.route("/", menuEmbeddingRoutes);
 app.route("/", semanticSearchRoutes);
 app.route("/", orderRoutes);
+app.route("/", orderNotificationRoutes);
+app.route("/", customerReadRoutes);
 
 export default {
   fetch: app.fetch,
