@@ -96,85 +96,159 @@ service cloud.firestore {
     // -----------------------------
     // `get` stays public: order IDs are unguessable auto-IDs and
     // /track/:orderId (src/pages/orders/TrackOrderPage.tsx) needs it for
-    // anonymous customers holding only a tracking link.
+    // anonymous customers holding only a tracking link. Anything a party on
+    // the order must NOT see lives elsewhere: the delivery handover code is in
+    // order_secrets (server-only), so the rider, who knows the id, can't read
+    // it here. (Phase 3 replaces public `get` with a redacted tracking view.)
     //
     // `list` is scoped to admin and the owning vendor. A customer-phone
-    // branch is intentionally NOT included here: the client's own order
-    // history query (src/context/OrdersContext.tsx) matches up to 5 phone
-    // format variants via `where("phone","in",[...])`, which Firestore
-    // cannot statically prove against a single `request.auth.token.
-    // phone_number` value — normalizing phone storage to one format is
-    // planned (Phase 2) before that branch can be added safely. Until then
-    // customer order history falls back to the device's local order record,
-    // which OrdersContext already does on a permission error.
+    // branch is intentionally NOT included: customer history falls back to
+    // the device's local order record (see src/context/OrdersContext.tsx).
     //
-    // `create` stays intentionally open (closing it requires moving
-    // checkout behind a server-validated `placeOrder` callable — Phase 1)
-    // but rejects the one thing that currently lets anyone mint a
-    // fully-paid order for free: paymentStatus must always start "unpaid"
-    // at creation. (The wallet-payment options in CartDrawer and
-    // BiryaniPage — the only client code that ever set "paid_via_wallet" —
-    // are disabled in this same change, so no legitimate flow is affected.)
-    // Item prices and totals are still client-supplied and unverified until
-    // Phase 1; that remains a known gap, not a regression.
+    // `create` is still client-side (checkout is anonymous) — INTERIM until
+    // Phase 3's server-side `placeOrder`. Until then it is pinned to the exact
+    // shape the two checkout paths write (src/hooks/useCart.ts,
+    // src/pages/biryani/BiryaniPage.tsx), with sane bounds and a total that
+    // must add up. Per-item prices can't be checked against menuItems here
+    // (rules can't loop over the cart) — that is what placeOrder fixes.
+    function orderKeysAllowed() {
+      return request.resource.data.keys().hasOnly([
+        'userId', 'phone', 'cart', 'subtotal', 'deliveryFee', 'serviceFee',
+        'totalAmount', 'orderId', 'displayLocation', 'locationCoords',
+        'rawCoordinates', 'timestamp', 'status', 'riderId', 'assignedAt',
+        'pickedUpAt', 'deliveredAt', 'paymentStatus', 'paymentMethod',
+        'walletDiscount', 'cashPayable', 'deliveryOption', 'vendor_name',
+        'vendor_ids', 'isFridayPreOrder', 'scheduledForDate',
+        'customInstructions', 'customerKeyHash', 'pushToken'
+      ]) && request.resource.data.keys().hasAll([
+        'phone', 'cart', 'subtotal', 'deliveryFee', 'serviceFee',
+        'totalAmount', 'orderId', 'timestamp', 'status', 'paymentStatus',
+        'paymentMethod', 'cashPayable', 'deliveryOption', 'vendor_name',
+        'vendor_ids'
+      ]);
+    }
+
+    function optString(d, key, maxLen) {
+      return !(key in d) || (d[key] is string && d[key].size() <= maxLen);
+    }
+
+    function isMoney(v, maxValue) {
+      return v is number && v >= 0 && v <= maxValue;
+    }
+
+    function within1(a, b) {
+      return a - b < 1 && b - a < 1;
+    }
+
+    function orderCreateIsValid(orderId) {
+      let d = request.resource.data;
+      return orderKeysAllowed()
+        && d.orderId == orderId
+        && d.status == 'pending'
+        && d.paymentStatus == 'unpaid'
+        && d.get('riderId', null) == null
+        && d.get('assignedAt', null) == null
+        && d.get('pickedUpAt', null) == null
+        && d.get('deliveredAt', null) == null
+        && d.timestamp == request.time
+        && d.phone is string && d.phone.matches('^255[67][0-9]{8}$')
+        // Wallet pay and the Free Delivery Pass are disabled until Phase 3
+        // moves their debits server-side.
+        && d.paymentMethod in ['cash_on_delivery', 'lipa_namba']
+        && d.get('walletDiscount', 0) == 0
+        && d.deliveryOption in ['asap', 'bodaboda', 'pickup']
+        && d.cart is list && d.cart.size() >= 1 && d.cart.size() <= 50
+        && d.vendor_ids is list && d.vendor_ids.size() >= 1 && d.vendor_ids.size() <= 5
+        && d.vendor_ids[0] is string
+        && exists(/databases/$(database)/documents/vendors/$(d.vendor_ids[0]))
+        && isMoney(d.subtotal, 2000000) && d.subtotal > 0
+        && isMoney(d.deliveryFee, 50000)
+        && isMoney(d.serviceFee, 10000)
+        && isMoney(d.totalAmount, 2060000)
+        && within1(d.totalAmount, d.subtotal + d.deliveryFee + d.serviceFee)
+        && isMoney(d.cashPayable, 2060000) && within1(d.cashPayable, d.totalAmount)
+        && d.vendor_name is string && d.vendor_name.size() <= 200
+        && optString(d, 'userId', 128)
+        && optString(d, 'displayLocation', 500)
+        && optString(d, 'locationCoords', 100)
+        && optString(d, 'rawCoordinates', 2000)
+        && optString(d, 'customInstructions', 1000)
+        && optString(d, 'scheduledForDate', 20)
+        && optString(d, 'pushToken', 4096)
+        && (!('customerKeyHash' in d) || (d.customerKeyHash is string && d.customerKeyHash.matches('^[0-9a-f]{64}$')))
+        && (!('isFridayPreOrder' in d) || d.isFridayPreOrder is bool);
+    }
+
+    // Vendor status moves (src/pages/vendor-portal/dashboard.tsx). Rider
+    // statuses (out_for_delivery, delivered) are written only by the Worker
+    // (workers/src/routes/riders.ts), so a vendor can't skip the rider and
+    // the commission ledger by marking an order delivered. INTERIM: Phase 3's
+    // server-side state machine replaces this with one transition function.
+    function vendorTransitionAllowed() {
+      let from = resource.data.status;
+      let to = request.resource.data.status;
+      return (from == 'pending' && to in ['preparing', 'declined'])
+        || (from == 'preparing' && to in ['ready_for_pickup', 'declined']);
+    }
+
     match /orders/{orderId} {
       allow get: if true;
 
       allow list: if isAdmin()
         || (isSignedIn() && request.auth.uid in resource.data.get('vendor_ids', []));
 
-      allow create: if request.resource.data.status == 'pending'
-        && request.resource.data.paymentStatus == 'unpaid'
-        && request.resource.data.riderId == null;
+      allow create: if orderCreateIsValid(orderId);
 
       allow update: if isAdmin()
         || (
           isSignedIn()
           && request.auth.uid in resource.data.get('vendor_ids', [])
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-            ['status', 'acceptedAt', 'declinedAt', 'pickedUpAt', 'deliveredAt']
+            ['status', 'acceptedAt', 'declinedAt', 'readyAt', 'pickedUpAt']
           )
+          && vendorTransitionAllowed()
+          // Back-compat: dashboards loaded before this change stamp
+          // pickedUpAt (not readyAt) when marking ready, and vendors keep
+          // that tab open for days. Allowed only on that one transition; the
+          // rider's real pickup overwrites it. Drop with Phase 3.
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['pickedUpAt'])
+            || request.resource.data.status == 'ready_for_pickup')
         );
 
       allow delete: if false;
     }
 
+    // Server-only (Worker): delivery handover codes, once-per-order SMS
+    // markers + per-order SMS log, and hourly SMS rate-limit counters.
+    match /order_secrets/{orderId} {
+      allow read, write: if false;
+    }
+
+    match /order_notifications/{orderId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /sms_rate/{bucketId} {
+      allow read, write: if false;
+    }
+
     // -----------------------------
     // Free Delivery Pass
     // -----------------------------
-    // Read stays public — this is a phone number and a small usage counter,
-    // not money, and src/hooks/useCart.ts's fetchPass effect treats a
-    // failed read as "assume 3 uses available" (the wrong direction to
-    // fail closed on), so tightening read here would make the free-pass
-    // badge lie rather than protect anything. The actual exploit was the
-    // write: any client could reset their own quota. That is now
-    // server-only — see the "Free delivery" option being disabled
-    // client-side in CartDrawer/BiryaniPage until Phase 1 moves the debit
-    // into the `placeOrder` callable.
+    // `get` stays public (useCart.ts reads a customer's own pass by phone),
+    // but `list` is admin-only: a public list let anyone dump every customer
+    // phone number. Writes are server/admin-only.
     match /freeDeliveryPass/{phone} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
     // -----------------------------
-    // In-App Wallet & Transactions
+    // Customer profiles
     // -----------------------------
-    // All writes are server-only now — see functions/src/wallet.ts
-    // (creditWalletAtomic, onFoodPhotoApproved, adminCreditWallet). No
-    // client path debits or credits a wallet directly any more. That is
-    // the actual fix: a balance could previously be set to anything by its
-    // "owner" simply writing the document.
-    //
-    // Read stays public for the same reason as freeDeliveryPass above:
-    // src/context/WalletContext.tsx streams a customer's own wallet using
-    // only their typed/localStorage phone number (usePhoneAuth verification
-    // is optional and not required anywhere yet — see Phase 2 of the
-    // remediation plan), so scoping read to
-    // `request.auth.token.phone_number` would make a real customer's own
-    // balance invisible to them for virtually every session today. Once
-    // phone verification is mandatory this should tighten to
-    // owner-or-admin read.
-    // Customer profiles. Sign-in is optional — orders, cart and wallet all
+    // Sign-in is optional — orders, cart and wallet all
     // still work for guests — so nothing else depends on this existing. A
     // profile is readable and writable only by the person it belongs to.
     match /users/{uid} {
@@ -184,37 +258,56 @@ service cloud.firestore {
       allow delete: if isSelf(uid) || isAdmin();
     }
 
+    // -----------------------------
+    // In-App Wallet & Transactions
+    // -----------------------------
+    // All writes are server-only (workers/src/routes/wallet.ts).
+    //
+    // wallets: `get` stays public because src/context/WalletContext.tsx
+    // streams a customer's own balance by their typed phone (phone
+    // verification isn't mandatory yet — Phase 3). `list` is admin-only so
+    // the collection can no longer be dumped.
+    //
+    // wallet_transactions: no client reads at all; customers get their own
+    // history from the Worker's /walletTransactions.
     match /wallets/{phone} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isAdmin();
       allow write: if false;
     }
 
     match /wallet_transactions/{txId} {
-      allow read: if true;
+      allow read: if isAdmin();
       allow write: if false;
     }
 
     // -----------------------------
     // Crowd-Sourced Food Photo Submissions
     // -----------------------------
-    // Read stays public: src/components/my-components/UploadFoodPhotoModal.tsx
-    // checks for a duplicate submission with a plain
-    // where(orderId==, menuItemId==) query that carries no phone filter at
-    // all, so a phone-scoped read rule would break every upload attempt,
-    // not just the customer's own history view — the same fail-closed-in-
-    // the-wrong-direction problem as wallets/freeDeliveryPass above.
+    // `get` only — `list` is admin-only (a public list exposed every
+    // submitter's phone). Duplicate checks go through the Worker's
+    // /photoSubmissionStatus.
     //
-    // The actual fix is on the write side: `rewardAmount` must never be
-    // present on a client-created submission — the true reward is read
-    // server-side from system_settings when the onFoodPhotoApproved
-    // trigger fires (functions/src/wallet.ts) — and `status` can only be
-    // set client-side once, to "pending"; only an admin can move it to
-    // approved/rejected.
+    // A submission's id is `{orderId}_{menuItemId}`, so a second submission
+    // for the same item is an update, which only admins may do. The reward
+    // amount is never client-set: it's read server-side from system_settings
+    // on approval (workers/src/routes/wallet.ts); `status` starts "pending"
+    // and only an admin can move it.
     match /food_photo_submissions/{submissionId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isAdmin();
 
-      allow create: if !('rewardAmount' in request.resource.data)
-        && request.resource.data.status == 'pending';
+      allow create: if request.resource.data.keys().hasOnly([
+          'submissionKey', 'orderId', 'phone', 'vendorId', 'vendorName',
+          'menuItemId', 'menuItemName', 'imageUrl', 'status', 'createdAt'
+        ])
+        && request.resource.data.orderId is string
+        && request.resource.data.menuItemId is string
+        && submissionId == request.resource.data.orderId + '_' + request.resource.data.menuItemId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.imageUrl is string
+        && request.resource.data.imageUrl.matches('^https://res[.]cloudinary[.]com/.*');
 
       allow update: if isAdmin();
       allow delete: if isAdmin();
@@ -302,10 +395,32 @@ service cloud.firestore {
 
     match /fcm_tokens/{tokenId} {
       allow read: if isAdmin();
-      // Client registers its own token id at src/services/push-notifications.tsx.
-      // Not scoped to auth (most sessions are anonymous), but read access is
-      // admin-only so this is a write-your-own-doc-id bucket, not a leak.
-      allow write: if true;
+      // Keyed by the FCM token itself (src/services/push-notifications.tsx).
+      // Phone targeting (workers/src/lib/fcm.ts sendPushToPhone) trusts only
+      // `verifiedPhone`, which must equal the writer's phone-auth claim — so
+      // a device can no longer register itself under someone else's number.
+      // The legacy free-text `phone` field can't be written any more and is
+      // ignored server-side.
+      allow create: if request.resource.data.keys().hasOnly(fcmTokenKeys())
+        && fcmTokenDocIsValid(tokenId);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(fcmTokenKeys())
+        && fcmTokenDocIsValid(tokenId);
+      allow delete: if isAdmin();
+    }
+
+    function fcmTokenKeys() {
+      return ['token', 'userId', 'verifiedPhone', 'updatedAt', 'platform', 'userAgent'];
+    }
+
+    function fcmTokenDocIsValid(tokenId) {
+      let d = request.resource.data;
+      return d.token == tokenId
+        && tokenId.size() <= 4096
+        && (!('verifiedPhone' in d)
+          || (isSignedIn() && request.auth.token.get('phone_number', null) == d.verifiedPhone))
+        && optString(d, 'userId', 128)
+        && optString(d, 'userAgent', 512)
+        && optString(d, 'platform', 16);
     }
 
     // -----------------------------
