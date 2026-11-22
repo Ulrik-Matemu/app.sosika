@@ -1,9 +1,10 @@
 # Security branch: critical fixes (C1–C6)
 
-Branch `security/critical-fixes`, based on `feature/rider-dispatch`.
-Nothing here has been deployed. Deploy steps and rollback are in §5–§6.
+This is the version merged into **`main`** (branch `security/critical-fixes-main`). It contains **only the security fixes**, with no rider dispatch. Nothing has been deployed.
 
-> **Base branch matters.** The rider dispatch work (`feature/rider-dispatch`) also changes `firestore.rules`, `workers/src/routes/orders.ts` and the Worker cron. This branch is built on top of it, so **deploying this branch also deploys rider dispatch** (rider routes, rider rules, the `*/5` sweep) if it isn't live yet. Do the §4 checks first. If rider dispatch must not go live yet, tell me and I'll rebase this branch onto `main`. That's a small conflict, mostly in `firestore.rules`.
+> **Rider dispatch is not in `main`.** It lives on `feature/rider-dispatch`, and `security/critical-fixes` holds the same fixes stacked on top of it. Merge those later, once rider dispatch is ready. Before deploying `main`'s rules, check §4: **if production already runs the rider rules, deploying `main`'s `firestore.rules` removes them**, and the rider portal stops working. In that case tell me, and I'll prepare the rules from the rider-based branch instead.
+>
+> **C4 on `main`:** `main` has no delivery codes at all, so there is nothing to leak. The `order_secrets` rules and the `/orderDeliveryCode` and `/sendDeliveryCodeSms` endpoints ship dormant, and orders already carry `customerKeyHash`, so rider dispatch works securely from the day it merges.
 
 ---
 
@@ -63,9 +64,9 @@ Worker reads use the service account and aren't affected by rules.
 
 | Suite | Command | Result |
 |---|---|---|
-| Worker unit (Vitest + workers pool) | `cd workers && npm test` | 54 pass (15 new in `test/orderNotifications.test.ts`) |
+| Worker unit (Vitest + workers pool) | `cd workers && npm test` | 26 pass on `main` (13 new in `test/orderNotifications.test.ts`); 54 on the rider-based branch |
 | **Firestore rules (emulator)** | `npm --prefix tests/rules run test:emulator` | **46 pass** |
-| Rules suite against the **pre-fix** rules | `RULES_FILE=<old rules> npm --prefix tests/rules run test:emulator` | 28 fail. The tests catch each original hole. |
+| Rules suite against the **pre-fix** rules | `RULES_FILE=<old rules> npm --prefix tests/rules run test:emulator` | 28 fail against both the old `main` rules and the old rider rules. The tests catch each original hole. |
 | Frontend typecheck/build | `npx tsc -b && npx vite build` | pass. Lint count unchanged (60 before, 60 after). |
 
 The rules suite needs **Java 21+** (firebase-tools requirement). This machine has 17, so I ran it with a portable JRE from the scratchpad. `sudo apt install openjdk-21-jre-headless` fixes it permanently. The emulator uses the offline `demo-sosika-rules` project and never touches `sosika-6442a`.
@@ -109,7 +110,7 @@ Send me what you find before deploying.
 
 Order matters. The Worker goes first so the new client finds its endpoints, the client second, and the rules last so clients already send the new shapes.
 
-1. **Merge for review** (after your review): `feature/rider-dispatch` → `main`, then `security/critical-fixes` → `main`. Or deploy straight from the branch if you prefer.
+1. **Code is on `main`** locally. Push it (`git push origin main`). If Netlify builds from `main`, that push *is* the frontend deploy, so do step 2 first or right after.
 2. **Worker**
    ```bash
    cd workers && npm ci && npm test && npx wrangler deploy
