@@ -280,7 +280,7 @@ The idea is a **ladder**. A vendor gets value at every rung and never has to cli
 |---|---|
 | Worker deps | vitest 4, wrangler 4. `vitest.config.mts` uses `cloudflareTest()`. `@cloudflare/vitest-pool-workers` is deprecated in favour of `@cloudflare/vitest-plugin`; it still works, so migrate later. |
 | Worker env | `[env.dev]` → Worker `sosika-api-dev`, project `sosika-dev`, **no cron** (the recipe job costs Gemini). The unused `ACCESS_TOKEN_CACHE` KV binding was removed. |
-| CORS | `ALLOWED_ORIGINS` var (`lib/cors.ts`). Prod: `https://sosika.app, https://www.sosika.app, https://app.sosika.co.tz`. Empty means any origin. |
+| CORS | `ALLOWED_ORIGINS` var (`lib/cors.ts`). Prod: `https://app.sosika.co.tz` only (confirmed 2026-11-28). Empty means any origin. |
 | Rate limits | `RL_EXPENSIVE` 30/min/IP on `/semanticSearchMenuItems` and `/rollupReview`. `RL_NOTIFY` 20/min/IP on `/orderPlaced`, `/sendSms`, `/orderDeliveryCode`, `/sendDeliveryCodeSms`, `/walletTransactions`, `/photoSubmissionStatus`. `/rollupReview` is rate-limited, not authenticated: guests leave reviews, and the rollup is already idempotent. |
 | Legacy functions | `functions/` → `legacy/functions/`, removed from `firebase.json`. Admin scripts → `scripts/` (`cd scripts && npm install`). |
 | Storage | New `storage.rules`: deny by default; `recipes/` create-only (no anonymous overwrite; the tests caught this); private `rider_kyc/{uid}/`. |
@@ -318,11 +318,11 @@ The idea is a **ladder**. A vendor gets value at every rung and never has to cli
 
 ### Deploying M1 to prod (after M0)
 1. **Worker** (`cd workers && npm ci && npm test && npx wrangler deploy`):
-   - **Confirm `ALLOWED_ORIGINS` first.** Every origin the app is served from must be listed: the Netlify domain(s) and the TWA's origin. A missing origin breaks every Worker call from that site.
+   - `ALLOWED_ORIGINS` is `https://app.sosika.co.tz` only. Opening the app from any other address (e.g. the `*.netlify.app` URL or a deploy preview) will get CORS errors on every Worker call. That is by design.
    - The deploy also removes the KV binding (unused) and adds the rate limiters.
    - Smoke tests:
      ```bash
-     curl -s -i $WORKER/health -H 'Origin: https://sosika.app' | grep -i access-control-allow-origin   # → https://sosika.app
+     curl -s -i $WORKER/health -H 'Origin: https://app.sosika.co.tz' | grep -i access-control-allow-origin   # → https://app.sosika.co.tz
      curl -s -i $WORKER/health -H 'Origin: https://evil.example' | grep -ci access-control-allow-origin # → 0
      ```
 2. **Storage rules**:

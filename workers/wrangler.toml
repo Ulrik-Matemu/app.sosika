@@ -15,8 +15,9 @@ compatibility_date = "2025-02-04"
 [vars]
 FIREBASE_PROJECT_ID = "sosika-6442a"
 ANDROID_PACKAGE_NAME = "app.sosika"
-# CORS allowlist (lib/cors.ts). Empty = any origin. Confirm before deploying.
-ALLOWED_ORIGINS = "https://sosika.app,https://www.sosika.app,https://app.sosika.co.tz"
+# CORS allowlist (lib/cors.ts). Empty = any origin. The web app and the
+# Android TWA are both served from app.sosika.co.tz (confirmed 2026-11-28).
+ALLOWED_ORIGINS = "https://app.sosika.co.tz"
 
 [triggers]
 crons = ["0 3 * * *"]
