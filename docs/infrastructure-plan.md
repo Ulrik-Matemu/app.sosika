@@ -268,3 +268,76 @@ The idea is a **ladder**. A vendor gets value at every rung and never has to cli
   - a deploy order and rollback section added to `docs/infrastructure-plan.md`, which I create first, from this plan;
   - smoke tests;
   - "what to monitor".
+
+---
+
+# Milestone notes
+
+## M1 · `infra/environments`: done (not deployed)
+
+### What changed
+| Area | Change |
+|---|---|
+| Worker deps | vitest 4, wrangler 4. `vitest.config.mts` uses `cloudflareTest()`. `@cloudflare/vitest-pool-workers` is deprecated in favour of `@cloudflare/vitest-plugin`; it still works, so migrate later. |
+| Worker env | `[env.dev]` → Worker `sosika-api-dev`, project `sosika-dev`, **no cron** (the recipe job costs Gemini). The unused `ACCESS_TOKEN_CACHE` KV binding was removed. |
+| CORS | `ALLOWED_ORIGINS` var (`lib/cors.ts`). Prod: `https://sosika.app, https://www.sosika.app, https://app.sosika.co.tz`. Empty means any origin. |
+| Rate limits | `RL_EXPENSIVE` 30/min/IP on `/semanticSearchMenuItems` and `/rollupReview`. `RL_NOTIFY` 20/min/IP on `/orderPlaced`, `/sendSms`, `/orderDeliveryCode`, `/sendDeliveryCodeSms`, `/walletTransactions`, `/photoSubmissionStatus`. `/rollupReview` is rate-limited, not authenticated: guests leave reviews, and the rollup is already idempotent. |
+| Legacy functions | `functions/` → `legacy/functions/`, removed from `firebase.json`. Admin scripts → `scripts/` (`cd scripts && npm install`). |
+| Storage | New `storage.rules`: deny by default; `recipes/` create-only (no anonymous overwrite; the tests caught this); private `rider_kyc/{uid}/`. |
+| Emulators | auth 9099, firestore 8080, storage 9199. `npm --prefix tests/rules run test:emulator` now runs Firestore + Storage: **54 pass**. Java 21 is at `/usr/lib/jvm/java-21-openjdk-amd64`. |
+| Client modes | `npm run dev` is unchanged. `npm run dev:devproject` uses `.env.sosika-dev`: sosika-dev plus the local dev Worker. `npm run dev:emulators` uses `.env.emulators`: emulators plus the local dev Worker. |
+| Seed | `scripts/seed-dev.mjs`: 11 vendors and 483 menu items from `vendors/*.json`, plus `system_settings/global`. Dry run by default. Refuses any project but `sosika-dev`. Fixed ids, so it is idempotent; verified twice on the emulator. |
+
+### Heads-up: your `.env.local` is mixed
+`.env.local` points Firebase at **sosika-dev** but `VITE_WORKER_API_URL` at the **prod** Worker, which reads and writes `sosika-6442a`. In a plain `npm run dev` session, Worker calls such as `/orderPlaced` look up dev order ids in prod and fail with `order-not-found`. Use `npm run dev:devproject` instead, or point `.env.local` at `http://localhost:8787`.
+
+### One-time setup for sosika-dev (you)
+1. In the sosika-dev console:
+   - Project settings → Service accounts → generate a key → save it as `workers/.dev.vars` following `workers/.dev.vars.example` (gitignored).
+   - Keep the key file outside the repo.
+2. Seed:
+   ```bash
+   cd scripts && npm install
+   GOOGLE_APPLICATION_CREDENTIALS=~/keys/sosika-dev.json node seed-dev.mjs           # check the dry run
+   GOOGLE_APPLICATION_CREDENTIALS=~/keys/sosika-dev.json node seed-dev.mjs --apply
+   ```
+3. Admin user: Authentication → Add user, then:
+   ```bash
+   GOOGLE_APPLICATION_CREDENTIALS=~/keys/sosika-dev.json node set-admin-claim.mjs you@example.com
+   ```
+4. Rules on dev:
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes,storage --project dev
+   ```
+   Storage needs the default bucket: console → Storage → Get started.
+5. Run:
+   ```bash
+   cd workers && npx wrangler dev --env dev
+   npm run dev:devproject      # in another terminal
+   ```
+
+### Deploying M1 to prod (after M0)
+1. **Worker** (`cd workers && npm ci && npm test && npx wrangler deploy`):
+   - **Confirm `ALLOWED_ORIGINS` first.** Every origin the app is served from must be listed: the Netlify domain(s) and the TWA's origin. A missing origin breaks every Worker call from that site.
+   - The deploy also removes the KV binding (unused) and adds the rate limiters.
+   - Smoke tests:
+     ```bash
+     curl -s -i $WORKER/health -H 'Origin: https://sosika.app' | grep -i access-control-allow-origin   # → https://sosika.app
+     curl -s -i $WORKER/health -H 'Origin: https://evil.example' | grep -ci access-control-allow-origin # → 0
+     ```
+2. **Storage rules**:
+   ```bash
+   firebase deploy --only storage --project prod
+   ```
+   Prod showed **no active Storage rules** on 2026-11-28. Check console → Storage: if no bucket exists, recipe photo upload has been failing all along, and "Get started" creates the bucket.
+3. **Do not** run `firebase deploy` without `--only`. `functions` is gone from `firebase.json`, but be explicit anyway.
+
+### Rollback
+| Layer | How |
+|---|---|
+| CORS too strict | `npx wrangler deploy --var ALLOWED_ORIGINS:""` (any origin) or `npx wrangler rollback` |
+| Rate limits too tight | `npx wrangler rollback`, then raise `limit` in `wrangler.toml` |
+| Storage rules | Console → Storage → Rules → history → previous version → Publish |
+
+### What to monitor
+`npx wrangler tail`: look for bursts of 429 `resource-exhausted` from legitimate users. Several customers behind one carrier NAT can share an IP, so raise the limits if that happens.
