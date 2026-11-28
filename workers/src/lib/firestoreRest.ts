@@ -150,6 +150,16 @@ export class FirestoreClient {
     this.base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
   }
 
+  /**
+   * Resource name of a document, as Firestore expects it inside request
+   * bodies (batchGet `documents`, write `name`): `projects/.../documents/<path>`.
+   * Not the https URL in `this.base`: Firestore rejects that with
+   * 400 "Document name ... lacks "projects" at index 0".
+   */
+  docName(path: string): string {
+    return `projects/${this.projectId}/databases/(default)/documents/${path}`;
+  }
+
   private async token(): Promise<string> {
     return getAccessToken(this.sa, "https://www.googleapis.com/auth/datastore");
   }
@@ -240,7 +250,7 @@ export class FirestoreClient {
   async batchGet(paths: string[]): Promise<(Record<string, unknown> | null)[]> {
     if (paths.length === 0) return [];
     const token = await this.token();
-    const documents = paths.map((p) => `${this.base}/${p}`);
+    const documents = paths.map((p) => this.docName(p));
     const resp = await fetch(
       `https://firestore.googleapis.com/v1/projects/${this.projectId}/databases/(default)/documents:batchGet`,
       {
@@ -341,7 +351,7 @@ export class FirestoreClient {
           {
             method: "POST",
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ documents: [`${this.base}/${path}`], transaction }),
+            body: JSON.stringify({ documents: [this.docName(path)], transaction }),
           }
         );
         if (!resp.ok) throw new Error(`Firestore tx.get(${path}) failed: ${resp.status} ${await resp.text()}`);
@@ -354,7 +364,7 @@ export class FirestoreClient {
         // sibling fields already on the document (name, price, etc.) survive.
         const fields = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, encodeValue(v)]));
         const fieldPaths = Object.keys(data).map((k) => ({ fieldPath: k }));
-        writes.push({ update: { name: `${this.base}/${path}`, fields }, updateMask: { fieldPaths: fieldPaths.map((f) => f.fieldPath) } });
+        writes.push({ update: { name: this.docName(path), fields }, updateMask: { fieldPaths: fieldPaths.map((f) => f.fieldPath) } });
       },
     };
 
