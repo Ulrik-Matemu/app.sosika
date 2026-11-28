@@ -2,20 +2,64 @@ name = "sosika-api"
 main = "src/index.ts"
 compatibility_date = "2025-02-04"
 
+# ---------------------------------------------------------------------------
+# Production (default env) -> Firebase project sosika-6442a
+#   npx wrangler deploy
+# Development            -> Firebase project sosika-dev
+#   npx wrangler dev --env dev        (local, reads secrets from .dev.vars)
+#   npx wrangler deploy --env dev     (deploys Worker "sosika-api-dev")
+#
+# Vars and bindings are NOT inherited by [env.dev]; keep both blocks in sync.
+# ---------------------------------------------------------------------------
+
 [vars]
 FIREBASE_PROJECT_ID = "sosika-6442a"
 ANDROID_PACKAGE_NAME = "app.sosika"
+# CORS allowlist (lib/cors.ts). Empty = any origin. Confirm before deploying.
+ALLOWED_ORIGINS = "https://sosika.app,https://www.sosika.app,https://app.sosika.co.tz"
 
 [triggers]
 crons = ["0 3 * * *"]
+
+# Per-IP abuse brakes (lib/rateLimit.ts). period must be 10 or 60 seconds.
+# namespace_id is any account-unique integer string.
+[[ratelimits]]
+name = "RL_EXPENSIVE"
+namespace_id = "1101"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "RL_NOTIFY"
+namespace_id = "1102"
+simple = { limit = 20, period = 60 }
 
 # Secrets (set via `wrangler secret put <NAME>`, never written here):
 #   GEMINI_API_KEY
 #   MESEJI_API_KEY
 #   PLAY_SERVICE_ACCOUNT_KEY
 #   FIRESTORE_SERVICE_ACCOUNT_KEY
+# For the dev env: `wrangler secret put <NAME> --env dev`, with a sosika-dev
+# service account. Locally, `wrangler dev --env dev` reads workers/.dev.vars
+# (gitignored; see .dev.vars.example).
 
+[env.dev]
+name = "sosika-api-dev"
 
-[[kv_namespaces]]
-binding = "ACCESS_TOKEN_CACHE"
-id = "5bc5251ccc48484ca32f09a6cf96c6c8"
+[env.dev.vars]
+FIREBASE_PROJECT_ID = "sosika-dev"
+ANDROID_PACKAGE_NAME = "app.sosika"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
+
+# No cron on dev: the daily recipe job calls Gemini and costs money.
+[env.dev.triggers]
+crons = []
+
+[[env.dev.ratelimits]]
+name = "RL_EXPENSIVE"
+namespace_id = "2101"
+simple = { limit = 30, period = 60 }
+
+[[env.dev.ratelimits]]
+name = "RL_NOTIFY"
+namespace_id = "2102"
+simple = { limit = 20, period = 60 }

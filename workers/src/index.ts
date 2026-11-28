@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import { cors } from "hono/cors";
 import type { Env, Variables } from "./lib/env";
 import { HttpError } from "./lib/errors";
+import { corsFromEnv } from "./lib/cors";
+import { rateLimit } from "./lib/rateLimit";
 import { verifyVendorSubscriptionRoutes } from "./routes/verifyVendorSubscription";
 import { sendNotificationRoutes } from "./routes/sendNotification";
 import { recipeRoutes, runDailyRecipeGenerationJob } from "./routes/recipes";
@@ -16,7 +17,18 @@ import { reconcilePhotoRewards } from "./scheduled/reconcilePhotoRewards";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-app.use("*", cors());
+app.use("*", corsFromEnv());
+
+// Abuse brakes on unauthenticated routes that cost money (Gemini, SMS) or
+// write to Firestore. Registered before the routes so they run first.
+app.use("/semanticSearchMenuItems", rateLimit("RL_EXPENSIVE", "search"));
+app.use("/rollupReview", rateLimit("RL_EXPENSIVE", "review"));
+app.use("/orderPlaced", rateLimit("RL_NOTIFY", "placed"));
+app.use("/sendSms", rateLimit("RL_NOTIFY", "placed"));
+app.use("/orderDeliveryCode", rateLimit("RL_NOTIFY", "code"));
+app.use("/sendDeliveryCodeSms", rateLimit("RL_NOTIFY", "codesms"));
+app.use("/walletTransactions", rateLimit("RL_NOTIFY", "reads"));
+app.use("/photoSubmissionStatus", rateLimit("RL_NOTIFY", "reads"));
 
 app.onError((err, c) => {
   if (err instanceof HttpError) {

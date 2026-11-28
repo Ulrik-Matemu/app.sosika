@@ -1,0 +1,7 @@
+# Copy to .dev.vars (gitignored) for `npx wrangler dev --env dev`.
+# Use a service account from the sosika-dev project, never sosika-6442a.
+FIRESTORE_SERVICE_ACCOUNT_KEY={"type":"service_account","project_id":"sosika-dev", "...":"..."}
+# Leave MESEJI_API_KEY empty to make SMS sends fail fast instead of texting real phones.
+MESEJI_API_KEY=
+GEMINI_API_KEY=
+PLAY_SERVICE_ACCOUNT_KEY={}
