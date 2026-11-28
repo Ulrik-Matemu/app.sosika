@@ -13,10 +13,10 @@
     "jose": "^5.9.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.6.0",
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@cloudflare/workers-types": "^4.20250101.0",
     "typescript": "^5.6.0",
-    "vitest": "^2.1.0",
-    "wrangler": "^3.90.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.166.0"
   }
 }

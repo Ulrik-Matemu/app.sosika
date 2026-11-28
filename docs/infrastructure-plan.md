@@ -1,0 +1,270 @@
+# Sosika: finish infrastructure, onboard vendors, launch riders
+
+## Context
+
+The audit (`docs/infrastructure-audit.md`) found that orders die in `pending` for three reasons:
+- the server never learns an order exists;
+- most vendors (the admin-created ones) have no login;
+- nothing times out.
+
+Security fixes C1–C6 are on local `main`, but none of them are deployed. Rider dispatch is built on `feature/rider-dispatch`, but it has not launched.
+
+This plan finishes the audit's Phase 3 and then adds two workstreams on top of the new order backbone:
+1. **Vendors:** a graceful path from "an admin added your shop" to "you run it yourself".
+2. **Riders:** hardening and launch.
+
+It follows the agreed workflow :
+- one branch per milestone, never on `main`;
+- no deploys by me, only exact deploy and rollback steps;
+- scripts default to `--dry-run`;
+- rules tests run on the emulator;
+- before each milestone I restate scope and acceptance criteria and wait for your go-ahead.
+
+### What production looks like today (checked read-only on 2026-11-28)
+- **Firestore rules:** prod runs the *old* rider-era rules. None of C1–C6 is live: `fcm_tokens` is `write: if true`, and wallets and wallet transactions can be listed by anyone.
+- **Worker:** `sosika-api.sosika-app.workers.dev` returns **404** for `/acceptJob` and `/orderPlaced`. It predates both rider dispatch and the security fixes.
+- **Riders:** not launched, as you confirmed. Deploying `main`'s rules drops the `delivery_jobs` and `rider_ledger` rules, but nothing writes to those collections today, so this is safe.
+- **Legacy Cloud Functions still deployed:** `generateDailyRecipes`, `triggerDailyRecipeGeneration`, `sendNotification`, `verifyVendorSubscription`. The Worker already covers all four and no client calls them. **`generateDailyRecipes` runs alongside the Worker's 03:00 cron, so recipes are generated twice a day.**
+- **Storage:** prod has no Storage rules. The repo has no `storage.rules`.
+- **Uncommitted:** a dependency bump in `workers/package.json` (vitest 4, wrangler 4).
+
+### Fixed decisions
+- **From 2026-11-21**:
+  - vendor timeouts: resend at 3 min, alert at 6, auto-cancel at 10 (all configurable);
+  - SMS through Meseji;
+  - customers may cancel before the vendor accepts;
+  - new statuses `cancelled` and `expired`;
+  - Free Delivery Pass: 3 per calendar month, enforced on the server;
+  - hours: 06:00–22:00 EAT, checked on the server, plus a daily "open today?" link per vendor;
+  - one vendor per cart.
+- **From today:**
+  - order of work is Infra → Vendors → Riders;
+  - the vendor `auth_info` PII split is folded into vendor onboarding;
+  - vendor login is phone + PIN after an SMS invite;
+  - riders get an OTP at signup and for PIN reset;
+  - rider ID documents move to private Firebase Storage.
+
+---
+
+## Track A: Infrastructure
+
+### M0 · Ship what's already built (you run it; no new code)
+1. Deploy `main` in the order given in `docs/security-critical-fixes.md` §5: Worker → frontend → real-order test → rules. Use `main`'s rules (safe for the reason above).
+2. Delete the 4 legacy functions:
+   ```
+   firebase functions:delete generateDailyRecipes triggerDailyRecipeGeneration sendNotification verifyVendorSubscription --project sosika-6442a
+   ```
+3. Enable Firestore PITR (7 days) on `sosika-6442a`, in the console or with `gcloud firestore databases update --enable-pitr`.
+
+**Acceptance:**
+- `/orderPlaced` returns 200 on prod.
+- Prod rules match `main`.
+- `functions:list` is empty.
+- PITR is on.
+
+### M1 · `infra/environments`
+- **Worker dependencies:** commit the bump (vitest 4 / wrangler 4) after `npm test` passes.
+- **Dev Worker:** `workers/wrangler.toml` gets `[env.dev]` with `FIREBASE_PROJECT_ID="sosika-dev"`, its own name `sosika-api-dev` and its own KV. The `ACCESS_TOKEN_CACHE` KV is declared but unused; either wire it into `Env` and `firestoreRest.ts` token caching, or delete it.
+- **Firebase config:**
+  - `.firebaserc` gets aliases `prod` and `dev`.
+  - Remove the `functions` block from `firebase.json` and move `functions/` to `legacy/functions/`. Keep the scripts `set-admin-claim.mjs` and `backfill-menu-embeddings.mjs` under `scripts/`.
+  - Add `storage` with a new **`storage.rules`**: deny by default; recipe uploads match today's paths; a private `rider_kyc/{uid}/**` readable by self and admin.
+  - Add the Storage emulator.
+- **Client env:** `.env.development` points at `sosika-dev` and the dev Worker URL; `.env.production` points at prod. `src/firebase.ts` connects to the emulators when `VITE_USE_EMULATORS=1`.
+- **Dev seed:** `scripts/seed-dev.mjs` (`--dry-run` by default, refuses any project other than `sosika-dev`). It seeds the 10 vendors' menus from `vendors/*.json` plus a test vendor, an admin and `system_settings/global`.
+- **Worker hardening:**
+  - restrict `cors()` (`workers/src/index.ts`) to the app's origins;
+  - add a Cloudflare rate-limit binding on `/semanticSearchMenuItems`, `/orderPlaced`, and the future OTP and placeOrder routes;
+  - require auth on `/rollupReview` or drop it (audit F24).
+
+**Acceptance:**
+- `wrangler dev --env dev` and the Vite dev build run end to end against `sosika-dev`.
+- The rules and storage tests pass on the emulator.
+
+### M2 · `infra/order-backbone` (the core of the audit, structural items 1 and 2)
+- **`workers/src/lib/orderMachine.ts`:**
+  - Allowed transitions:
+    - `pending → preparing | declined | cancelled | expired`
+    - `preparing → ready_for_pickup | cancelled(admin)`
+    - `ready_for_pickup → out_for_delivery | delivered(pickup orders)`
+    - `out_for_delivery → delivered`
+  - Each transition lists which actor kinds may make it: `customer`, `vendor`, `vendor_link`, `rider`, `admin`, `system`.
+  - `transitionOrder(db, orderId, to, actor, extra)` runs one Firestore transaction. It checks the `from` status and the actor, stamps `<status>At`, and writes `order_events/{orderId}_{seq}`.
+  - Side effects are returned to the caller and run after commit: SMS and push. Later, opening the rider job joins them.
+- **`firestoreRest.ts`:** add a create-only precondition (`currentDocument.exists=false`) to `tx.set`. It is needed for idempotent order creation and for events.
+- **`POST /placeOrder`** (new `workers/src/routes/placeOrder.ts`):
+  - The client generates an `idempotencyKey` (stored per cart), and the server uses it as the order doc id. A retry returns the existing order.
+  - Pricing comes from `menuItems`, and the delivery fee from `system_settings/global.delivery`. Port the formula from `useCart.ts:200-264`, using the server clock for the night surcharge.
+  - The cart must contain one vendor, and the vendor must be approved.
+  - Hours are 06:00–22:00 EAT, checked on the server.
+  - The Free Pass allows 3 per calendar month, checked in the same transaction.
+  - The order is written as `status: pending` with a `vendorDeadlineAt`. The `customerKeyHash` and `pushToken` flow is reused.
+  - Then the notification fan-out is called in-process. `orderNotifications.ts` is reused, with the premium gate kept until M5.
+- **`POST /transitionOrder`:**
+  - vendor (ID token, vendor membership);
+  - customer cancel (proves the `customerKey` secret, `pending` only);
+  - admin (admin claim, `reason` required).
+- **Client:**
+  - `src/hooks/useCart.ts` checkout and `src/pages/biryani/BiryaniPage.tsx` call `/placeOrder`:
+    - `loading` stays true through the phone prompt;
+    - 20 s timeout with an idempotent retry;
+    - totals are shown as the server returns them;
+    - the vendor email EmailJS call is removed.
+  - The vendor dashboard (`dashboard.tsx:1336-1360`) and `LiveOrdersConsole.tsx:68-80` call `/transitionOrder`.
+  - Honest copy (QW5): "Waiting for {vendor} to confirm" with a countdown, a **Cancel** button while pending, and `cancelled`/`expired` states in `OrdersPage.tsx:112-121` and `TrackOrderPage.tsx`. This also fixes `ready_for_pickup` being shown as "Out for delivery".
+- **Rules:** orders `create: false` and `update: false` for non-admin users. **Staged:** the Worker and client deploy first, and the rules close one release later, so cached PWAs still work. The `/sendSms` alias goes away at the same time.
+
+**Tests:**
+- Worker unit tests: the transition table, `placeOrder` pricing and idempotency, Free Pass monthly reset, hours gate.
+- Rules tests on the emulator: client create and update are denied.
+
+### M3 · `infra/sweep-and-ops`
+- **Cron:** add `*/1 * * * *`, giving two crons in total. `scheduled()` dispatches on `event.cron`.
+- **`workers/src/scheduled/sweepOrders.ts`** checks pending orders against `system_settings/global.orderTimeouts`:
+  - 3 min: resend the vendor SMS;
+  - 6 min: SMS to the ops phone;
+  - 10 min: `transitionOrder(expired, system)` and an SMS to the customer.
+  - Each step is idempotent, recorded as `sweepLevel` on the order.
+- **Admin:**
+  - `LiveOrdersConsole` gets bounded listeners (active statuses plus the last 7 days) and an **exceptions panel** at the top: pending older than 3 min, expired today, and later `needsAttention` jobs. It has one-tap actions such as resend, cancel and call vendor.
+  - `OverviewMetrics.tsx` and `GeoInsightsConsole.tsx` are bounded to 30 days (QW7).
+- **SMS cost:** an `smsCostTzs` total per order is read from `order_notifications`.
+
+### M4 · `infra/private-orders` (rest of C4 and F9)
+- **`GET /trackOrder`:**
+  - takes the order id plus the `customerKey` and returns a redacted view: status, deadlines, vendor name, and rider first name and position only while a delivery is live;
+  - without the key it returns status only.
+- **Client pages:** `TrackOrderPage` polls it every 10–15 s instead of `onSnapshot`. `OrdersContext` history moves to the Worker `/myOrders`, keyed by the device's stored order keys plus a verified phone.
+- **Rules:** order `get` is limited to admins, owning vendor members and the assigned rider.
+
+---
+
+## Track B: Vendors (graceful onboarding and adoption)
+
+The idea is a **ladder**. A vendor gets value at every rung and never has to climb further than they want.
+
+| Rung | What the vendor has | What they must do |
+|---|---|---|
+| 0 · Listed | Admin adds the shop and menu | Nothing. Every order arrives by SMS with a link (M5) |
+| 1 · Claimed | Phone + PIN login, dashboard, own menu and hours (M6) | Tap the invite SMS, enter the code, set a PIN |
+| 2 · Live and trusted | Go-live checklist done, ranking boost, premium upsell (M7) | Confirm orders quickly |
+
+### M5 · `vendors/order-links` (rung 0, audit F1/F2/F3)
+- **Signing:** `workers/src/lib/signedLink.ts` builds HMAC-SHA256 tokens `{vendorId, orderId|day, purpose, exp}` with a new secret `VENDOR_LINK_SECRET`. Each vendor's tokens can be revoked by bumping `vendors/{id}.linkEpoch`.
+- **Order link:**
+  - **Every** vendor gets the order SMS: remove the premium gate in `orderNotifications.ts:88-90,130`.
+  - The SMS carries a short link `/v/{token}`. The page shows the items, the total, and the customer's first name and area (no phone).
+  - Buttons: **Accept, ready in 10/20/30 min** · **Decline**, and later **Ready for pickup**.
+  - Each button calls `/vendorLink/act` → `transitionOrder(actor: vendor_link)`.
+  - The sweep's resend at 3 min reuses the same link.
+- **"Open today?":**
+  - The daily SMS goes out at a configurable time (default 07:00 EAT) with **Open until 22:00 / Open until… / Closed today**, which sets `openUntil` on the server.
+  - `placeOrder` and the listing (`mood-api.tsx:245-264`) respect it.
+  - Rolled out in two modes via `system_settings.availabilityMode`:
+    - `soft` (default for the first 2 weeks): a vendor who doesn't answer stays orderable and the non-answer is logged;
+    - `hard`: a vendor who doesn't answer is hidden.
+  - Cost: about 10 vendors × 30 days ≈ 300 SMS a month.
+- **Swahili-first copy:** big buttons, a page under 30 KB, and it works on 3G with no login.
+
+### M6 · `vendors/claim-and-login` (rung 1, plus the `auth_info` PII split)
+- **Shared OTP** (`workers/src/lib/otp.ts`, reused by riders in M9):
+  - stored in `otp_challenges/{sha256(phone)}`;
+  - 6 digits, valid 10 min, 5 attempts;
+  - rate limits per phone and per IP;
+  - sent through Meseji.
+- **Invite:**
+  - VendorManager gets an **Invite owner** button → `/adminInviteVendor` → an SMS to the phone on file with a claim link `/vendor/claim/{token}`.
+  - The claim page verifies the OTP and sets a 6-digit PIN.
+  - The Worker then:
+    - creates the Auth user `v{digits}@vendors.sosika.app`, reusing the Identity Toolkit pattern from the rider branch's `adminResetRiderPin`;
+    - sets the custom claim `vendorId`;
+    - writes `vendors/{id}.owner_uid`.
+- **Doc id is no longer the uid:**
+  - Rules gain `isVendorMember(vendorId) = isSelf(vendorId) || request.auth.token.vendorId == vendorId`, used for vendors, menuItems (`vendor_id`), the orders list and `supportTickets`.
+  - The dashboard uses `vendorId = claims.vendorId ?? uid` (`dashboard.tsx:138`).
+  - `verifyVendorSubscription` patches the claimed vendor id.
+- **Login** (`src/pages/vendor-portal/auth.tsx`):
+  - Phone + PIN is the primary method. Email/password stays as a secondary tab for the current self-onboarded vendors.
+  - **Delete the phone/name→email lookup** (`auth.tsx:53-80`), which leaks email addresses. "Forgot PIN" uses the OTP.
+- **Self-onboarding** (`vendor-onboarding.tsx`):
+  - Switches to phone OTP + PIN, with email optional.
+  - The doc is created by the Worker (`/vendorSignup`), which first checks whether the phone already belongs to a listed vendor and, if so, routes to the claim flow (no duplicates).
+  - An SMS goes out on approval.
+- **PII split:**
+  - `auth_info.{email, phone_number, owner_name}` moves to server-only `vendor_private/{id}`.
+  - `scripts/migrate-vendor-private.mjs` is `--dry-run` by default.
+  - Readers are updated: `orderNotifications.vendorInfo`, `EditVendorModal`, `VendorManager.tsx:141`.
+  - Vendor rules stop accepting `auth_info` on create.
+
+### M7 · `vendors/adoption` (rung 2)
+- **Go-live checklist** on the dashboard and in the admin view:
+  - 5+ priced items with photos;
+  - location pinned;
+  - hours set;
+  - one test order confirmed through the link.
+  - Admin approval stays, and the checklist is shown next to the Approve button.
+- **Vendor health:** computed nightly from `order_events`: median confirm time, confirm rate and expiries (30 days). It is shown in the admin vendor table and used as a listing-rank tie-breaker.
+- **Admin bulk menu import** (`VendorManager.tsx:578-633`): calls reembed per item, and price strings are parsed safely.
+- **Optional, needs your call when we reach it:** vendor push (FCM) on the dashboard as a free first channel before SMS; Gemini menu-photo import into draft items.
+
+---
+
+## Track C: Riders
+
+### M8 · `riders/on-backbone`
+- **Rebase:** move the 3 rider commits (`dc36323`, `225373b`, `f081770`) onto the M2–M4 `main`. The four security commits on `security/critical-fixes` are already in `main`.
+- **Dispatch in the transition:** opening the job becomes a side effect of `transitionOrder(→ preparing)` in the same commit flow, which fixes F8. `/notifyOrderStatus` goes away. The rider pickup and delivered steps call `transitionOrder(actor: rider)`.
+- **Admin cancel and override** clean up `delivery_jobs` and `riders.activeOrderId`.
+- **Feature flag:** `system_settings.riderDispatch.enabled` (default **off**). When it is off, nothing opens jobs and you dispatch by phone as you do today.
+
+### M9 · `riders/hardening`
+- **Auth:**
+  - OTP at signup (shared `otp.ts`) before the PIN is set.
+  - Self-service "Forgot PIN" through OTP. Keep `adminResetRiderPin` as a fallback.
+- **KYC:**
+  - `RiderJoin.tsx:285-296` uploads to Storage `rider_kyc/{uid}/…`; Firestore stores only the path.
+  - `RiderManager` reads the files through the Storage SDK under the rules.
+  - `rider_documents` is locked after approval.
+  - No migration is needed, since riders aren't launched.
+- **Presence and dispatch cost (F19/F20):**
+  - Fix the and/or bug in `useRiderLocation.ts:45`: write when **≥60 s or ≥150 m**.
+  - `notifyNearbyRiders` skips riders whose `lastSeenAt` is older than 3 min or who have no position.
+  - Batched `in` token query (30 at a time); prune tokens on `UNREGISTERED`/404; delete the token on sign-out.
+  - Only approved riders may register tokens or presence.
+- **Stalls (F14):**
+  - `/riderReleaseJob` re-notifies riders and resets escalation.
+  - The order sweep handles assigned jobs that aren't picked up N min after ready: SMS the rider, then auto-release, then alert ops.
+  - `needsAttention` shows in the M3 exceptions panel.
+- **App shell:**
+  - A rider manifest (`start_url: /rider/app`) is swapped in on `/rider/*`.
+  - Fix the service-worker scope clash between `firebase-messaging-sw.js` and VitePWA's `sw.js`.
+- **Tests:** status update, release, delivery code, nearby notify, and route handlers.
+
+### M10 · `riders/launch` (runbook, no code)
+1. Run the full flow on `sosika-dev` with 2 test phones.
+2. Onboard 3–5 prod riders.
+3. Turn the flag on during lunch peak only and watch.
+4. Settlement stays manual through `adminRecordRiderPayment`.
+
+**Out of scope for now:**
+- aggregator payments and payouts;
+- double-entry ledger;
+- trust scores;
+- fare negotiation;
+- WhatsApp.
+
+---
+
+## Verification (every milestone)
+- **Worker:** `cd workers && npm test`, with new unit tests per milestone.
+- **Firestore and Storage rules:** `npm --prefix tests/rules run test:emulator` (Java 21 from the portable JRE, project `demo-sosika-rules`). Before any rules tightening, I inventory every client query on the affected collections.
+- **Frontend:** `npx tsc -b && npx vite build`, with the lint count not going up.
+- **From M1 onward, end to end on `sosika-dev`:**
+  - the dev Worker via `wrangler dev --env dev`, plus the Vite dev server;
+  - test vendor phone and customer phone;
+  - exercise the milestone's flow, e.g. M2: place → idempotent retry → cancel; M3: let an order expire; M5: accept via SMS link.
+  - Any real deploy, even to dev, is your call.
+- **Each milestone ends with:**
+  - a deploy order and rollback section added to `docs/infrastructure-plan.md`, which I create first, from this plan;
+  - smoke tests;
+  - "what to monitor".
