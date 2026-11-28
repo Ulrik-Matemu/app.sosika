@@ -1,8 +1,8 @@
 import { initializeApp } from "firebase/app";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from "firebase/auth";
 import { getAnalytics, logEvent } from "firebase/analytics";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -14,7 +14,7 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
   };
 
-import { getStorage } from "firebase/storage";
+import { getStorage, connectStorageEmulator } from "firebase/storage";
 
 const app = initializeApp(firebaseConfig);
 
@@ -40,6 +40,18 @@ const db = getFirestore(app);
 // verifiedPhone) go through the customer app.
 const customerDb = getFirestore(customerApp);
 const storage = getStorage(app);
+
+// `npm run dev:emulators` (VITE_USE_EMULATORS=1): talk to the local Auth,
+// Firestore and Storage emulators instead of a real project. Never set in a
+// production build.
+if (import.meta.env.VITE_USE_EMULATORS === "1") {
+  const host = "127.0.0.1";
+  connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+  connectAuthEmulator(customerAuth, `http://${host}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, host, 8080);
+  connectFirestoreEmulator(customerDb, host, 8080);
+  connectStorageEmulator(storage, host, 9199);
+}
 
 export const onMessageListener = () =>
   new Promise((resolve) => {

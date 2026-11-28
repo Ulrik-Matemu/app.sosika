@@ -7,7 +7,7 @@
  * never touch it.
  *
  * Usage:
- *   cd functions
+ *   cd scripts && npm install   (once)
  *   GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json \
  *     node scripts/set-admin-claim.mjs admin@sosika.app
  *

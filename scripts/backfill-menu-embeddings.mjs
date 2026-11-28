@@ -8,7 +8,7 @@
  * functions` never touch it.
  *
  * Usage:
- *   cd functions
+ *   cd scripts && npm install   (once)
  *   GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json \
  *     GEMINI_API_KEY=your-ai-studio-key \
  *     node scripts/backfill-menu-embeddings.mjs

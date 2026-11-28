@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:devproject": "vite --mode sosika-dev",
+    "dev:emulators": "vite --mode emulators",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",

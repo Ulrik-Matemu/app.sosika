@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// Firebase Storage rules. Deny by default; open only the paths the app uses.
+// Most images (vendor covers, menu photos, rider documents until M9) go to
+// Cloudinary, so Storage is small on purpose.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && ('admin' in request.auth.token) && request.auth.token.admin == true;
+    }
+
+    function isImageUnder(maxBytes) {
+      return request.resource.size < maxBytes
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Recipe photos (src/services/recipeService.ts uploadRecipeImage).
+    // Submitters may be anonymous, and approved recipes show the photo to
+    // everyone, so reads are public. Files are create-only: nobody can
+    // overwrite or delete someone else's upload, except an admin. The
+    // explicit `resource == null` matters: the Storage emulator evaluates an
+    // upload to an existing name as `create`, so without it an anonymous
+    // upload replaces the file. Written to hold under either reading of
+    // create/update.
+    match /recipes/{fileName} {
+      allow read: if true;
+      allow create: if isImageUnder(5 * 1024 * 1024) && (resource == null || isAdmin());
+      allow update: if isAdmin() && isImageUnder(5 * 1024 * 1024);
+      allow delete: if isAdmin();
+    }
+
+    // Rider ID documents (NIDA, licence, selfie). Private: only the rider and
+    // admins can read. Used from M9 (riders/hardening); nothing writes here yet.
+    match /rider_kyc/{uid}/{fileName} {
+      allow read: if (isSignedIn() && request.auth.uid == uid) || isAdmin();
+      allow create, update: if isSignedIn() && request.auth.uid == uid && isImageUnder(8 * 1024 * 1024);
+      allow delete: if isAdmin();
+    }
+
+    // Everything else is closed.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

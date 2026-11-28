@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "sosika-6442a"
+    "default": "sosika-6442a",
+    "prod": "sosika-6442a",
+    "dev": "sosika-dev"
   }
 }
