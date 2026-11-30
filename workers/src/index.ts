@@ -57,7 +57,9 @@ app.route("/", orderNotificationRoutes);
 app.route("/", customerReadRoutes);
 app.route("/", vendorLinkRoutes);
 
-export const EVERY_MINUTE = "* * * * *";
+// Not exported: every export of the entry module is treated as a Worker
+// entrypoint by workerd, and a plain string export crashes the Worker on boot.
+const EVERY_MINUTE = "* * * * *";
 
 export default {
   fetch: app.fetch,

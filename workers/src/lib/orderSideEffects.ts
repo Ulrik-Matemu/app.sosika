@@ -92,9 +92,17 @@ export async function runSideEffects(
   }
 
   if (opts.smsEnabled) {
-    for (const { key, planned } of smsForTransition(result, opts.expireMin)) {
-      tasks.push(sendOrderSmsOnce(env, db, result.orderId, key, planned));
-    }
+    // One after another: each claims its key on the same
+    // order_notifications doc, and parallel claims would just contend.
+    tasks.push(
+      (async () => {
+        for (const { key, planned } of smsForTransition(result, opts.expireMin)) {
+          await sendOrderSmsOnce(env, db, result.orderId, key, planned).catch((e) =>
+            console.warn(`[orderSideEffects] ${result.orderId} ${key}:`, e)
+          );
+        }
+      })()
+    );
   }
 
   const settled = await Promise.allSettled(tasks);

@@ -279,7 +279,7 @@ async function handleOrderPlaced(c: Context<{ Bindings: Env; Variables: Variable
   if (allowed === null) return c.json({ success: true, sent: 0, reason: "already-notified" });
 
   // Per-order SMS log (role, ok, segments): the per-order SMS cost record.
-  const sent = await sendAndLog(c.env, db, orderId, "placed", allowed, now);
+  const sent = await sendAndLog(c.env, db, orderId, "placed", allowed, now, planned.filter((p) => !allowed.includes(p)));
   return c.json({ success: true, sent });
 }
 

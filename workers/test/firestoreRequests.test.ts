@@ -71,4 +71,42 @@ describe("FirestoreClient request bodies", () => {
     expect(writes[0].update.name).toBe(NAME("order_notifications/o1"));
     expect(commit.body.transaction).toBe("tx1");
   });
+
+  it("rolls the transaction back when the function throws, releasing its locks", async () => {
+    const calls = mockFetch((call) => (call.url.endsWith(":beginTransaction") ? { transaction: "tx9" } : []));
+    await expect(
+      client().runTransaction(async (tx) => {
+        await tx.get("orders/o1");
+        throw new Error("refused");
+      })
+    ).rejects.toThrow("refused");
+    const rollback = calls.find((c) => c.url.endsWith(":rollback"));
+    expect(rollback?.body).toEqual({ transaction: "tx9" });
+    expect(calls.some((c) => c.url.endsWith(":commit"))).toBe(false);
+  });
+
+  it("retries when Firestore aborts the commit for contention", async () => {
+    let commits = 0;
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(String(url));
+      if (String(url).endsWith(":beginTransaction")) return new Response(JSON.stringify({ transaction: "t" }), { status: 200 });
+      if (String(url).endsWith(":commit")) {
+        commits++;
+        return commits === 1
+          ? new Response(JSON.stringify({ error: { code: 409, status: "ABORTED" } }), { status: 409 })
+          : new Response("{}", { status: 200 });
+      }
+      return new Response("[]", { status: 200 });
+    });
+    let runs = 0;
+    const out = await client().runTransaction(async (tx) => {
+      runs++;
+      tx.set("x/1", { a: 1 });
+      return "done";
+    });
+    expect(out).toBe("done");
+    expect(runs).toBe(2);
+    expect(commits).toBe(2);
+  });
 });

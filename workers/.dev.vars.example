@@ -5,3 +5,6 @@ FIRESTORE_SERVICE_ACCOUNT_KEY={"type":"service_account","project_id":"sosika-dev
 MESEJI_API_KEY=
 GEMINI_API_KEY=
 PLAY_SERVICE_ACCOUNT_KEY={}
+# Optional: run against the local Firestore emulator instead of sosika-dev
+# (no service account needed; see scripts/e2e-vendor-links.sh).
+# FIRESTORE_EMULATOR_HOST=127.0.0.1:8080

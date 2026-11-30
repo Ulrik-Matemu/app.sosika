@@ -140,14 +140,28 @@ export interface FirestoreDoc<T = Record<string, unknown>> {
   data: T;
 }
 
+/** Firestore aborted the transaction (lock contention); runTransaction retries these. */
+class TransactionAbortedError extends Error {}
+
 export class FirestoreClient {
   private base: string;
 
+  /** https://firestore.googleapis.com/v1/projects/<p>/databases/(default)/documents (or the emulator's). */
+  private root: string;
+
+  /**
+   * `emulatorHost` (e.g. "127.0.0.1:8080") points the client at the local
+   * Firestore emulator, which needs no credentials. Only ever set from
+   * FIRESTORE_EMULATOR_HOST in local dev; production never sets it.
+   */
   constructor(
     private projectId: string,
-    private sa: ServiceAccount
+    private sa: ServiceAccount | null,
+    private emulatorHost?: string
   ) {
-    this.base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+    const origin = emulatorHost ? `http://${emulatorHost}` : "https://firestore.googleapis.com";
+    this.root = `${origin}/v1/projects/${projectId}/databases/(default)/documents`;
+    this.base = this.root;
   }
 
   /**
@@ -161,6 +175,8 @@ export class FirestoreClient {
   }
 
   private async token(): Promise<string> {
+    if (this.emulatorHost) return "owner"; // the emulator accepts this and bypasses rules
+    if (!this.sa) throw new Error("No service account configured.");
     return getAccessToken(this.sa, "https://www.googleapis.com/auth/datastore");
   }
 
@@ -252,7 +268,7 @@ export class FirestoreClient {
     const token = await this.token();
     const documents = paths.map((p) => this.docName(p));
     const resp = await fetch(
-      `https://firestore.googleapis.com/v1/projects/${this.projectId}/databases/(default)/documents:batchGet`,
+      `${this.root}:batchGet`,
       {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -307,7 +323,7 @@ export class FirestoreClient {
           : undefined,
     };
     const resp = await fetch(
-      `https://firestore.googleapis.com/v1/projects/${this.projectId}/databases/(default)/documents:runQuery`,
+      `${this.root}:runQuery`,
       {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -334,6 +350,24 @@ export class FirestoreClient {
   async runTransaction<T>(
     fn: (tx: { get(path: string): Promise<Record<string, unknown> | null>; set(path: string, data: Record<string, unknown>): void }) => Promise<T>
   ): Promise<T> {
+    // Like the Admin SDK: retry when Firestore aborts the commit for
+    // contention (409 ABORTED). `fn` must be safe to re-run, which every
+    // caller's is (reads happen inside the transaction).
+    const MAX_ATTEMPTS = 4;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.runTransactionOnce(fn);
+      } catch (e) {
+        const aborted = e instanceof TransactionAbortedError;
+        if (!aborted || attempt >= MAX_ATTEMPTS) throw aborted ? new Error(e.message) : e;
+        await new Promise((r) => setTimeout(r, 50 * 2 ** attempt + Math.random() * 50));
+      }
+    }
+  }
+
+  private async runTransactionOnce<T>(
+    fn: (tx: { get(path: string): Promise<Record<string, unknown> | null>; set(path: string, data: Record<string, unknown>): void }) => Promise<T>
+  ): Promise<T> {
     const token = await this.token();
     const beginResp = await fetch(`${this.base}:beginTransaction`, {
       method: "POST",
@@ -347,14 +381,18 @@ export class FirestoreClient {
     const tx = {
       get: async (path: string): Promise<Record<string, unknown> | null> => {
         const resp = await fetch(
-          `https://firestore.googleapis.com/v1/projects/${this.projectId}/databases/(default)/documents:batchGet`,
+          `${this.root}:batchGet`,
           {
             method: "POST",
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
             body: JSON.stringify({ documents: [this.docName(path)], transaction }),
           }
         );
-        if (!resp.ok) throw new Error(`Firestore tx.get(${path}) failed: ${resp.status} ${await resp.text()}`);
+        if (!resp.ok) {
+          const text = await resp.text();
+          if (resp.status === 409 || text.includes("ABORTED")) throw new TransactionAbortedError(`Firestore tx.get(${path}) aborted: ${text}`);
+          throw new Error(`Firestore tx.get(${path}) failed: ${resp.status} ${text}`);
+        }
         const [result] = (await resp.json()) as { found?: { fields?: Record<string, unknown> } }[];
         return result?.found ? decodeDocFields(result.found.fields) : null;
       },
@@ -368,14 +406,31 @@ export class FirestoreClient {
       },
     };
 
-    const result = await fn(tx);
+    let result: T;
+    try {
+      result = await fn(tx);
+    } catch (e) {
+      // Release the transaction's locks now. Without this a refused move
+      // (e.g. a second "accept") keeps the order locked until Firestore's
+      // lock timeout, and the next legitimate write on it fails.
+      await fetch(`${this.base}:rollback`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ transaction }),
+      }).catch(() => {});
+      throw e;
+    }
 
     const commitResp = await fetch(`${this.base}:commit`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ writes, transaction }),
     });
-    if (!commitResp.ok) throw new Error(`Firestore transaction commit failed: ${commitResp.status} ${await commitResp.text()}`);
+    if (!commitResp.ok) {
+      const text = await commitResp.text();
+      if (commitResp.status === 409 || text.includes("ABORTED")) throw new TransactionAbortedError(`Firestore transaction aborted: ${text}`);
+      throw new Error(`Firestore transaction commit failed: ${commitResp.status} ${text}`);
+    }
 
     return result;
   }

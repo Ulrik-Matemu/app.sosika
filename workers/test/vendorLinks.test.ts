@@ -199,6 +199,12 @@ describe("send-once SMS", () => {
     expect((notif.sms as Doc[])[0]).toMatchObject({ key: "cust_accepted", role: "customer", ok: false, text: "hello", segments: 1 });
   });
 
+  it("logs a message the hourly cap held back as rate-capped", async () => {
+    const db = fakeDb({ "sms_rate/c_255712345678_2026113009": { count: 5 } });
+    expect(await sendOrderSmsOnce(env, db, "o3", "cust_expired", planned, now)).toBe(0);
+    expect((db.store.get("order_notifications/o3")!.sms as Doc[])[0]).toMatchObject({ key: "cust_expired", ok: false, error: "rate-capped" });
+  });
+
   it("appends to the log instead of overwriting it", async () => {
     const db = fakeDb({ "order_notifications/o2": { sms: [{ ok: true, segments: 2 }] } });
     await appendSmsLog(db, "o2", [{ role: "admin", key: "k", ok: true, error: null, segments: 1, at: now }]);

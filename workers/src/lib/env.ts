@@ -12,6 +12,8 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   /** Base URL for links in SMS (vendor order links). Prod: https://app.sosika.co.tz (Netlify proxies /v/* here). */
   PUBLIC_APP_URL?: string;
+  /** Local dev only (workers/.dev.vars): "127.0.0.1:8080" to use the Firestore emulator. Never set in production. */
+  FIRESTORE_EMULATOR_HOST?: string;
   /** Rate limiters ([[ratelimits]] in wrangler.toml). Optional so tests run without them. */
   RL_EXPENSIVE?: RateLimitBinding;
   RL_NOTIFY?: RateLimitBinding;

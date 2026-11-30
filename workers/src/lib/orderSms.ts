@@ -85,9 +85,25 @@ export async function appendSmsLog(db: SmsDb, orderId: string, entries: SmsLogEn
   });
 }
 
-export async function sendAndLog(env: Env, db: SmsDb, orderId: string, key: string, list: PlannedSms[], now: Date): Promise<number> {
+/**
+ * Sends `list` and logs every message. `capped` are messages the hourly cap
+ * held back; they are logged as not sent (error "rate-capped") so the order's
+ * record shows that someone wasn't told, and why.
+ */
+export async function sendAndLog(
+  env: Env,
+  db: SmsDb,
+  orderId: string,
+  key: string,
+  list: PlannedSms[],
+  now: Date,
+  capped: PlannedSms[] = []
+): Promise<number> {
   const dryRun = !env.MESEJI_API_KEY;
-  const results = await Promise.all(list.map(async (s) => ({ s, r: await sendSms(env, s.to, s.message) })));
+  const results = [
+    ...(await Promise.all(list.map(async (s) => ({ s, r: await sendSms(env, s.to, s.message) })))),
+    ...capped.map((s) => ({ s, r: { ok: false, error: "rate-capped" } })),
+  ];
   await appendSmsLog(
     db,
     orderId,
@@ -127,5 +143,5 @@ export async function sendOrderSmsOnce(
     return ok;
   });
   if (allowed === null) return "already-sent";
-  return sendAndLog(env, db, orderId, key, allowed, now);
+  return sendAndLog(env, db, orderId, key, allowed, now, planned.filter((p) => !allowed.includes(p)));
 }
