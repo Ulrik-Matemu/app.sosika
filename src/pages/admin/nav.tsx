@@ -17,6 +17,13 @@ import {
   Store,
   UtensilsCrossed,
   Wallet,
+  Activity,
+  MessageSquareText,
+  Link2,
+  Globe,
+  Users,
+  HeartPulse,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -43,13 +50,18 @@ export const ADMIN_NAV: AdminGroup[] = [
   {
     label: "Operations",
     sections: [
+      { path: "live", label: "Live", icon: Activity, keywords: "ops board pending attention now", component: lazy(() => import("./sections/LiveSection")) },
       { path: "orders", label: "Orders", icon: Package, keywords: "order status customer", component: lazy(() => import("./sections/OrdersSection")) },
       { path: "map", label: "Map", icon: Map, keywords: "geo delivery areas location", component: lazy(() => import("./sections/MapSection")) },
     ],
   },
   {
     label: "Messaging",
-    sections: [{ path: "push", label: "Push notifications", icon: Bell, keywords: "fcm notification broadcast", component: lazy(() => import("./sections/PushSection")) }],
+    sections: [
+      { path: "sms", label: "SMS", icon: MessageSquareText, keywords: "sendafrica delivery credits balance", component: lazy(() => import("./sections/SmsSection")) },
+      { path: "links", label: "Vendor links", icon: Link2, keywords: "open accept link funnel", component: lazy(() => import("./sections/LinksSection")) },
+      { path: "push", label: "Push notifications", icon: Bell, keywords: "fcm notification broadcast", component: lazy(() => import("./sections/PushSection")) },
+    ],
   },
   {
     label: "People",
@@ -71,6 +83,20 @@ export const ADMIN_NAV: AdminGroup[] = [
       { path: "wallets", label: "Wallets", icon: Wallet, keywords: "sosika cash credit refund", component: lazy(() => import("./sections/WalletsSection")) },
       { path: "free-delivery", label: "Free delivery", icon: Gift, keywords: "pass", component: lazy(() => import("./sections/FreeDeliverySection")) },
       { path: "pricing", label: "Pricing", icon: DollarSign, keywords: "fees tariff delivery fee", component: lazy(() => import("./sections/PricingSection")) },
+    ],
+  },
+  {
+    label: "Growth",
+    sections: [
+      { path: "web", label: "Web", icon: Globe, keywords: "posthog visitors analytics pages speed errors", component: lazy(() => import("./sections/WebSection")) },
+      { path: "customers-insights", label: "Customer insights", icon: Users, keywords: "repeat returning heatmap top items", component: lazy(() => import("./sections/CustomersInsightsSection")) },
+    ],
+  },
+  {
+    label: "System",
+    sections: [
+      { path: "health", label: "Health", icon: HeartPulse, keywords: "cron errors heartbeat rebuild audit", component: lazy(() => import("./sections/HealthSection")) },
+      { path: "settings", label: "Settings", icon: Settings, keywords: "vendor links timeouts alerts", component: lazy(() => import("./sections/SettingsSection")) },
     ],
   },
 ];

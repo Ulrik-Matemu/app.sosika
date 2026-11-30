@@ -82,6 +82,22 @@
     --text-muted: #71717A;
     --text-faint: #52525B;
 
+    /* Admin charts (dataviz reference palette, dark steps). */
+    --viz-1: #338ced;
+    --viz-2: #e76624;
+    --viz-3: #00a888;
+    --viz-good: #0aac23;
+    --viz-critical: #dc3c3d;
+    --viz-warning: #fbb315;
+    --viz-grid: rgba(255, 255, 255, 0.07);
+    --viz-axis: #71717a;
+    --viz-seq-0: rgba(255, 255, 255, 0.04);
+    --viz-seq-1: #0e3d7e;
+    --viz-seq-2: #1757ac;
+    --viz-seq-3: #2370cd;
+    --viz-seq-4: #338ced;
+    --viz-seq-5: #84b9f3;
+
     --chrome: rgba(9, 9, 11, 0.78);
     --scrim: rgba(0, 0, 0, 0.8);
     --shimmer-from: rgba(255, 255, 255, 0.03);
@@ -130,6 +146,22 @@
     --text-tertiary: #3F3F46;
     --text-muted: #52525B;
     --text-faint: #71717A;
+
+    /* Admin charts (dataviz reference palette, light steps). */
+    --viz-1: #257de0;
+    --viz-2: #f47230;
+    --viz-3: #00b894;
+    --viz-good: #0aac23;
+    --viz-critical: #dc3c3d;
+    --viz-warning: #fbb315;
+    --viz-grid: rgba(9, 9, 11, 0.07);
+    --viz-axis: #71717a;
+    --viz-seq-0: rgba(9, 9, 11, 0.04);
+    --viz-seq-1: #b6d5f8;
+    --viz-seq-2: #84b9f3;
+    --viz-seq-3: #519ced;
+    --viz-seq-4: #2370cd;
+    --viz-seq-5: #0e3d7e;
 
     --accent-ink: #0077A3;
     --amber-ink: #8A6300;

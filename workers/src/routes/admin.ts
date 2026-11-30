@@ -8,6 +8,9 @@
  *   POST /admin/web {days}        PostHog web analytics (10 min cache)
  *   POST /admin/smsBalance        SendAfrica balance, fetched now and stored
  *   POST /admin/rebuildMetrics {day}  recompute one past day into metrics_daily
+ *   POST /admin/status            which integrations are configured (no secrets)
+ *   POST /admin/settings {...}    order-flow switches and timings (validated, audited)
+ *   POST /admin/resendVendorSms {orderId}  re-send the vendor's link SMS (pending orders)
  */
 import { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
@@ -19,6 +22,13 @@ import { loadDay, rebuildDay } from "../scheduled/rollupMetrics";
 import { posthogConfigured, webReport } from "../lib/posthogQuery";
 import { checkSmsBalance } from "../lib/health";
 import { audit } from "../lib/audit";
+import { smsConfigured } from "../lib/sms";
+import { sendOrderSmsOnce } from "../lib/orderSms";
+import { vendorReminderSms } from "../lib/orderMessages";
+import { linkUrl } from "../lib/vendorLinks";
+import { normalizePhone } from "../lib/phone";
+import { vendorInfo } from "./orderNotifications";
+import { failedPrecondition, notFound } from "../lib/errors";
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -62,4 +72,75 @@ adminRoutes.post("/admin/rebuildMetrics", async (c) => {
   const metrics = await rebuildDay(db, day, now);
   await audit(db, c.get("user"), "rebuild_metrics", `metrics_daily/${day}`, { orders: metrics.orders.placed }, now);
   return c.json({ day, orders: metrics.orders.placed, sms: metrics.sms.sent, links: metrics.links.created });
+});
+
+adminRoutes.post("/admin/status", (c) =>
+  c.json({
+    smsConfigured: smsConfigured(c.env),
+    deliveryReportsConfigured: Boolean(c.env.SENDAFRICA_WEBHOOK_SECRET),
+    posthogConfigured: posthogConfigured(c.env),
+    posthogUrl: posthogConfigured(c.env) ? `${String(c.env.POSTHOG_HOST).replace(/\/+$/, "")}/project/${c.env.POSTHOG_PROJECT_ID}` : null,
+    smsSenderId: (c.env.SMS_SENDER_ID || "").trim() || null,
+    project: c.env.FIREBASE_PROJECT_ID,
+  })
+);
+
+type Doc = Record<string, unknown>;
+
+/** Validates a settings change. Pure; exported for tests. Throws invalid-argument. */
+export function parseSettingsPatch(input: Doc): Doc {
+  const out: Doc = {};
+  if ("vendorLinksEnabled" in input) {
+    if (typeof input.vendorLinksEnabled !== "boolean") throw invalidArgument("vendorLinksEnabled must be true or false.");
+    out["vendorLinks.enabled"] = input.vendorLinksEnabled;
+  }
+  if ("orderTimeouts" in input) {
+    const t = (input.orderTimeouts || {}) as Doc;
+    const vals = ["remindMin", "alertOpsMin", "expireMin"].map((k) => t[k]);
+    if (!vals.every((v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 120)) {
+      throw invalidArgument("Timeouts must be whole minutes from 1 to 120.");
+    }
+    const [r, a, e] = vals as number[];
+    if (!(r < a && a < e)) throw invalidArgument("Reminder < ops alert < expiry, please.");
+    out.orderTimeouts = { remindMin: r, alertOpsMin: a, expireMin: e };
+  }
+  if ("smsBalanceMin" in input) {
+    const v = input.smsBalanceMin;
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 100000) throw invalidArgument("smsBalanceMin must be a whole number from 0 to 100000.");
+    out["alerts.smsBalanceMin"] = v;
+  }
+  if (Object.keys(out).length === 0) throw invalidArgument("Nothing to change.");
+  return out;
+}
+
+adminRoutes.post("/admin/settings", async (c) => {
+  const patch = parseSettingsPatch(await body(c));
+  const db = dbFor(c.env);
+  await db.patchDoc("system_settings/global", patch);
+  await audit(db, c.get("user"), "update_settings", "system_settings/global", patch);
+  return c.json({ success: true, changed: Object.keys(patch) });
+});
+
+adminRoutes.post("/admin/resendVendorSms", async (c) => {
+  const { orderId } = await body(c);
+  if (typeof orderId !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(orderId)) throw invalidArgument("A valid orderId is required.");
+  const db = dbFor(c.env);
+  const [order, notif] = await db.batchGet([`orders/${orderId}`, `order_notifications/${orderId}`]);
+  if (!order) throw notFound("Order not found.");
+  if (order.status !== "pending") throw failedPrecondition("Only pending orders can be re-sent.");
+  const links = (notif?.links as Record<string, string>) || {};
+  const vendorIds = (Array.isArray(order.vendor_ids) ? order.vendor_ids : []).map(String).filter((v) => links[v]);
+  if (vendorIds.length === 0) throw failedPrecondition("This order has no vendor link (placed before links were on).");
+  const vendorDocs = await db.batchGet(vendorIds.map((v) => `vendors/${v}`));
+  const planned = vendorIds.flatMap((vid, i) => {
+    const phone = vendorInfo(vid, vendorDocs[i])?.phone;
+    return phone ? [{ role: "vendor" as const, to: normalizePhone(phone).replace("+", ""), bucket: `v_${vid}`, message: vendorReminderSms(orderId, linkUrl(c.env, links[vid])) }] : [];
+  });
+  if (planned.length === 0) throw failedPrecondition("The vendor has no phone number on file.");
+  // One manual resend per order per 2 minutes (send-once key per window).
+  const now = new Date();
+  const result = await sendOrderSmsOnce(c.env, db, orderId, `admin_resend_${Math.floor(now.getTime() / 120_000)}`, planned, now);
+  if (result === "already-sent") return c.json({ success: false, reason: "just-sent" });
+  await audit(db, c.get("user"), "resend_vendor_sms", `orders/${orderId}`, { sent: result }, now);
+  return c.json({ success: true, sent: result });
 });

@@ -584,3 +584,40 @@ Built on `admin/telemetry` (A1), so merge A1 first.
 ### Rollback
 - **Frontend:** Netlify → previous deploy brings back the old one-page dashboard.
 - **Worker:** `npx wrangler rollback`. The old dashboard doesn't use the new moves.
+
+## A3 · `admin/insights`: insight pages (not deployed)
+
+Built on `admin/shell` (A2): merge A1, then A2, then A3.
+
+### New pages
+| Page | What it shows |
+|---|---|
+| **Overview** (extended) | Today so far against the same weekday last week: orders, order value, vendor accept rate and typical reply time. A 30-day orders chart. A red strip when orders need attention. The range figures from A2 stay below. |
+| **Live** | Orders still moving, grouped as needs attention / awaiting vendor / preparing / ready and on the way. Each shows the step in the 3/6/10 chase and the time left before expiry. Actions: **Act for vendor** (opens the vendor's link page), **Re-send SMS** (at most once per 2 min, audited), call the customer, and open the order sheet. |
+| **SMS** | Sent, accepted, problems, credits and balance. SMS per day by outcome, with breakdowns by recipient and by message. The top errors and the latest 50 failed SMS (live). It states plainly when delivery reports aren't set up. |
+| **Vendor links** | Opened %, answered-by-link %, time to open and time to answer. A funnel. A per-vendor table that flags vendors who **never open** their links. The latest 40 links with their result. |
+| **Web** | PostHog data: visitors, page views, sessions, visit→order conversion, visitors per day, top pages, sources, devices, Core Web Vitals (p75, rated good / needs work / poor) and the top JavaScript errors. Links into PostHog. It shows setup steps until the PostHog key is configured. |
+| **Customer insights** | Customers, repeat rate, orders per customer, new vs returning per day, a weekday × hour heatmap, delivery vs pickup, and top items. |
+| **Health** | Heartbeats (sweep, nightly rollup, balance check, with SendAfrica's raw balance reply when it isn't a number), integration status, Worker errors per day and by source, **Rebuild metrics** (backfills past days one at a time with progress and a stop button), and admin activity (the audit log). |
+| **Settings** | The vendor-links switch (with a confirm), the reminder / ops alert / expiry minutes (validated), and the low-balance threshold. Saved through the Worker and audited, so `system_settings` no longer needs hand-editing in the Firebase console. |
+
+**Worker:** `POST /admin/status` (which integrations are configured, with no secrets), `/admin/settings` (validated and audited), and `/admin/resendVendorSms` (pending orders only, once per 2 min, audited).
+
+**Charts:** recharts, in the admin chunks only. Colours are the dataviz reference palette as `--viz-*` tokens, with separate light and dark steps.
+
+**Checks:**
+- `tsc -b` and `vite build` pass; each page is its own chunk (3–8 KB).
+- Worker: 94 tests pass.
+- No lint errors in the new files.
+- Overview, SMS, Vendor links, Customer insights and Health were checked on the emulators against 30 days of synthetic data.
+
+### After deploying
+1. **Merge and deploy**, Worker first:
+   ```bash
+   git switch main
+   git merge --ff-only admin/insights   # includes A2
+   cd workers && npm test && npx wrangler deploy && cd ..
+   git push origin main
+   ```
+2. **Backfill history:** in Health → Rebuild metrics, pick the day A1 went live up to yesterday and click Rebuild. Days before A1 work too for orders, but have no SMS or link data.
+3. **Turn on links:** with no deliveries yet, flip Settings → Vendor order links when you're ready. It's the same switch as `vendorLinks.enabled`.

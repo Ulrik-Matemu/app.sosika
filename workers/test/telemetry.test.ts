@@ -8,6 +8,7 @@ import { smsRecord, smsDocId } from "../src/lib/orderSms";
 import { parseBalance } from "../src/lib/sms";
 import { clampDays, webQueries } from "../src/lib/posthogQuery";
 import worker from "../src/index";
+import { parseSettingsPatch } from "../src/routes/admin";
 import type { Env } from "../src/lib/env";
 
 type Doc = Record<string, unknown>;
@@ -339,9 +340,23 @@ describe("admin API", () => {
   it("needs a signed-in admin", async () => {
     const env = { FIREBASE_PROJECT_ID: "demo" } as unknown as Env;
     const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
-    for (const path of ["/admin/metrics/today", "/admin/web", "/admin/smsBalance", "/admin/rebuildMetrics"]) {
+    for (const path of ["/admin/metrics/today", "/admin/web", "/admin/smsBalance", "/admin/rebuildMetrics", "/admin/status", "/admin/settings", "/admin/resendVendorSms"]) {
       const resp = await worker.fetch(new Request(`https://w${path}`, { method: "POST", body: "{}" }), env, ctx);
       expect(resp.status).toBe(401);
     }
+  });
+});
+
+describe("admin settings", () => {
+  it("validates and maps settings to dotted fields", () => {
+    expect(parseSettingsPatch({ vendorLinksEnabled: true, orderTimeouts: { remindMin: 3, alertOpsMin: 6, expireMin: 10 }, smsBalanceMin: 300 })).toEqual({
+      "vendorLinks.enabled": true,
+      orderTimeouts: { remindMin: 3, alertOpsMin: 6, expireMin: 10 },
+      "alerts.smsBalanceMin": 300,
+    });
+    expect(() => parseSettingsPatch({ vendorLinksEnabled: "true" })).toThrow(/true or false/);
+    expect(() => parseSettingsPatch({ orderTimeouts: { remindMin: 6, alertOpsMin: 3, expireMin: 10 } })).toThrow(/Reminder/);
+    expect(() => parseSettingsPatch({ orderTimeouts: { remindMin: 1.5, alertOpsMin: 3, expireMin: 10 } })).toThrow(/whole minutes/);
+    expect(() => parseSettingsPatch({})).toThrow(/Nothing/);
   });
 });

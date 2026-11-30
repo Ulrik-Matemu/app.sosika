@@ -5,6 +5,7 @@
  * it from the signed-in `auth` instance (src/firebase.ts) themselves.
  */
 import { auth } from "../firebase";
+import type { DayMetricsDoc } from "../components/admin/data/metrics";
 
 const WORKER_BASE_URL = import.meta.env.VITE_WORKER_API_URL as string;
 
@@ -151,4 +152,52 @@ export type AdminOrderTarget = VendorOrderTarget | "out_for_delivery" | "deliver
 /** Admin status change through the server state machine (audited in order_events). */
 export function adminTransitionOrder(data: { orderId: string; to: AdminOrderTarget; prepMinutes?: number; reason?: string }) {
   return callWorker<{ success: boolean; status: string; readyBy: string | null }>("/transitionOrder", data, { auth: true });
+}
+
+
+export function adminMetricsToday(fresh = false) {
+  return callWorker<{ metrics: DayMetricsDoc; cached: boolean }>("/admin/metrics/today", { fresh }, { auth: true });
+}
+
+export interface WebReport {
+  configured: boolean;
+  days?: number;
+  fetchedAt?: string;
+  errors?: Record<string, string>;
+  widgets?: Record<string, Record<string, unknown>[] | null>;
+}
+export function adminWebReport(days: number, fresh = false) {
+  return callWorker<WebReport>("/admin/web", { days, fresh }, { auth: true });
+}
+
+export function adminSmsBalance() {
+  return callWorker<{ ok: boolean; balance: number | null; raw: string; error?: string }>("/admin/smsBalance", {}, { auth: true });
+}
+
+export function adminRebuildMetrics(day: string) {
+  return callWorker<{ day: string; orders: number; sms: number; links: number }>("/admin/rebuildMetrics", { day }, { auth: true });
+}
+
+export interface AdminStatus {
+  smsConfigured: boolean;
+  deliveryReportsConfigured: boolean;
+  posthogConfigured: boolean;
+  posthogUrl: string | null;
+  smsSenderId: string | null;
+  project: string;
+}
+export function adminStatus() {
+  return callWorker<AdminStatus>("/admin/status", {}, { auth: true });
+}
+
+export function adminUpdateSettings(data: {
+  vendorLinksEnabled?: boolean;
+  orderTimeouts?: { remindMin: number; alertOpsMin: number; expireMin: number };
+  smsBalanceMin?: number;
+}) {
+  return callWorker<{ success: boolean; changed: string[] }>("/admin/settings", data, { auth: true });
+}
+
+export function adminResendVendorSms(orderId: string) {
+  return callWorker<{ success: boolean; sent?: number; reason?: string }>("/admin/resendVendorSms", { orderId }, { auth: true });
 }

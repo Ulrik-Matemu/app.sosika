@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, getAggregateFromServer, getCountFromServer, getDocs, query, sum, where } from "firebase/firestore";
 import { db } from "../../../firebase";
-import { DateRangePicker, PageHeader, Panel, PanelBody, PanelHeader, StatTile, LOST_STATUSES, int, pct, tzs, useDateRange } from "../../../components/admin/ui";
+import { AlertTriangle } from "lucide-react";
+import { DateRangePicker, PageHeader, Panel, PanelBody, PanelHeader, StatTile, LOST_STATUSES, change, duration, int, pct, tzs, useDateRange } from "../../../components/admin/ui";
+import { TrendChart } from "../../../components/admin/charts";
+import { dayLabel, useRecentDays, type DayMetricsDoc } from "../../../components/admin/data/metrics";
+import { useOrderFlowSettings } from "../../../components/admin/data/settings";
+import { attentionReason } from "../lib/attention";
 import { useActiveOrders, useOrdersInRange } from "../../../components/admin/data/orders";
 
 interface Totals {
@@ -43,11 +48,47 @@ function usePlatformTotals() {
   return totals;
 }
 
+const answered = (m: DayMetricsDoc | null) => (m ? (m.response?.accepted || 0) + (m.response?.declined || 0) + (m.response?.expired || 0) : 0);
+
+/** Today so far against the same weekday last week, plus the 30-day trend. */
+function TodayBlock() {
+  const { days, loading, today } = useRecentDays(30);
+  const lastWeek = days[days.length - 8]?.m || null;
+  const t = today;
+  const tiles = [
+    { label: "Orders today", value: int(t?.orders?.placed), delta: change(t?.orders?.placed || 0, lastWeek?.orders?.placed || 0) },
+    { label: "Order value today", value: tzs(t?.money?.gmv), delta: change(t?.money?.gmv || 0, lastWeek?.money?.gmv || 0) },
+    {
+      label: "Vendors accepted",
+      value: pct(t?.response?.accepted || 0, answered(t)),
+      delta: change((t?.response?.accepted || 0) / Math.max(1, answered(t)), (lastWeek?.response?.accepted || 0) / Math.max(1, answered(lastWeek))),
+    },
+    { label: "Typical reply time", value: duration(t?.response?.acceptP50Sec ?? null), delta: change(t?.response?.acceptP50Sec || 0, lastWeek?.response?.acceptP50Sec || 0), invert: true },
+  ];
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map((x) => (
+          <StatTile key={x.label} label={x.label} value={loading && !t ? "…" : x.value} delta={x.delta} deltaLabel="vs same day last week" invert={x.invert} />
+        ))}
+      </div>
+      <Panel className="mt-3">
+        <PanelHeader title="Orders per day" description="Last 30 days, East Africa Time. Today is live." />
+        <PanelBody>
+          <TrendChart kind="bar" data={days.map((d) => ({ day: dayLabel(d.day), orders: d.m?.orders?.placed || 0 }))} x="day" y="orders" label="Orders" height={180} />
+        </PanelBody>
+      </Panel>
+    </>
+  );
+}
+
 export default function OverviewSection() {
   const dr = useDateRange("30d");
   const { orders, loading, capped } = useOrdersInRange(dr.range);
   const active = useActiveOrders();
   const totals = usePlatformTotals();
+  const flow = useOrderFlowSettings();
+  const attention = active.orders.filter((o) => attentionReason(o, Date.now(), flow.timeouts)).length;
 
   const m = useMemo(() => {
     const kept = orders.filter((o) => !LOST_STATUSES.has(o.status));
@@ -69,7 +110,24 @@ export default function OverviewSection() {
 
   return (
     <>
-      <PageHeader title="Overview" description="How Sosika is doing in the selected range." actions={<DateRangePicker {...dr} />} />
+      <PageHeader title="Overview" description="How Sosika is doing today, and over any range." />
+
+      {attention > 0 && (
+        <Link
+          to="/admin/live"
+          className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-danger-ink hover:bg-red-500/15"
+        >
+          <AlertTriangle className="h-4 w-4" />
+          {attention} order{attention === 1 ? " needs" : "s need"} attention: vendor slow to reply or past ready time. Open Live →
+        </Link>
+      )}
+
+      <TodayBlock />
+
+      <div className="mb-3 mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-base font-semibold text-content">Range</h2>
+        <DateRangePicker {...dr} />
+      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Order value (GMV)" value={dash(tzs(m.gmv))} hint={`${int(m.kept)} completed or in progress`} />
