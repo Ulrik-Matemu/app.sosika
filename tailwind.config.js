@@ -49,6 +49,8 @@ export default {
   			'accent-ink': 'var(--accent-ink)',
   			'amber-ink': 'var(--amber-ink)',
   			'emerald-ink': 'var(--emerald-ink)',
+  			'danger-ink': 'var(--danger-ink)',
+  			'violet-ink': 'var(--violet-ink)',
 
   			// Deprecated: bg-sosika-ground aliases bg-ground until migrated.
   			'sosika-ground': 'rgb(var(--ground-rgb) / <alpha-value>)',

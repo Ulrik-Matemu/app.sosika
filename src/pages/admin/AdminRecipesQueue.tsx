@@ -183,48 +183,48 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
   // Auth is enforced by AdminAuthGuard at the route level (App.tsx) for the
   // standalone /admin/recipes path, and by AdminDashboard for the embedded tab.
   return (
-    <div className="space-y-6 text-white font-sans">
+    <div className="space-y-6 text-content font-sans">
       {/* Standalone Top Header */}
       {!embedded && (
-        <div className="flex items-center justify-between bg-zinc-900/90 border border-white/[0.08] p-4 sm:p-6 rounded-3xl">
+        <div className="flex items-center justify-between bg-elevated border border-edge-2 p-4 sm:p-6 rounded-xl">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#00bfff]/10 border border-[#00bfff]/20 text-[#00bfff] flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-xl bg-sosika-cyan/10 border border-sosika-cyan/20 text-accent-ink flex items-center justify-center font-bold">
               <ShieldCheck size={22} />
             </div>
             <div>
-              <h1 className="text-lg font-black text-white tracking-tight flex items-center gap-2">
+              <h1 className="text-lg font-semibold text-content tracking-tight flex items-center gap-2">
                 Recipe Approval Queue & AI Console
-                <span className="text-[10px] font-mono font-bold bg-[#00bfff]/20 text-[#00bfff] px-2 py-0.5 rounded-full border border-[#00bfff]/30 uppercase">
+                <span className="text-[11px] font-mono font-bold bg-sosika-cyan/20 text-accent-ink px-2 py-0.5 rounded-full border border-sosika-cyan/30 uppercase">
                   Admin
                 </span>
               </h1>
-              <p className="text-xs text-zinc-400">Manage user submissions, trigger AI recipe generation & inspect run logs</p>
+              <p className="text-xs text-content-tertiary">Manage user submissions, trigger AI recipe generation & inspect run logs</p>
             </div>
           </div>
         </div>
       )}
 
       {/* AI RECIPE GENERATOR CONTROL CONSOLE */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-zinc-900 via-zinc-900/90 to-[#0a0a0b] border border-white/[0.08] p-6 shadow-xl space-y-4">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
+      <section className="relative overflow-hidden rounded-xl bg-elevated border border-edge-2 p-6 space-y-4">
+        <div className="absolute top-0 right-0 w-80 h-80 bg-violet-600/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
 
         <div className="flex items-center justify-between flex-wrap gap-4 relative z-10">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-purple-500/20 border border-purple-500/30 text-purple-300 flex items-center justify-center font-bold">
+            <div className="w-11 h-11 rounded-xl bg-violet-600/20 border border-violet-500/30 text-violet-ink flex items-center justify-center font-bold">
               <Sparkles size={22} />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-semibold text-content flex items-center gap-2">
                 Daily AI Recipe Generator
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold border capitalize ${
+                <span className={`text-[11px] px-2 py-0.5 rounded-full font-mono font-bold border capitalize ${
                   quotaStatus.isExhausted
-                    ? "bg-red-500/20 text-red-400 border-red-500/30"
-                    : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
+                    ? "bg-red-500/20 text-danger-ink border-red-500/30"
+                    : "bg-emerald-500/20 text-emerald-ink border-emerald-500/30"
                 }`}>
                   {quotaStatus.isExhausted ? "Quota Exhausted Today" : "Quota Active (Free Tier)"}
                 </span>
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-content-tertiary">
                 Queries existing recipe counts, targets underrepresented cuisines, generates Pollinations/Fallback images, and creates drafts in queue.
               </p>
             </div>
@@ -233,7 +233,7 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowLogsInspector(!showLogsInspector)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 font-bold text-xs border border-white/[0.08] transition-all"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-content-secondary font-bold text-xs border border-edge-2 transition-all"
             >
               <History size={14} />
               <span>{showLogsInspector ? "Hide Run Logs" : "Inspect Run Logs"} ({logs.length})</span>
@@ -243,7 +243,7 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
               <button
                 onClick={handleResetQuotaFlag}
                 disabled={actionLoading}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs border border-amber-500/30 transition-all"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-ink font-bold text-xs border border-amber-500/30 transition-all"
                 title="Reset Quota Circuit Breaker"
               >
                 <RotateCcw size={14} />
@@ -254,7 +254,7 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
             <button
               onClick={() => handleManualAIGeneration(quotaStatus.isExhausted)}
               disabled={aiLoading}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white font-bold text-xs shadow-lg shadow-purple-500/20 transition-all disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-sosika-cyan hover:brightness-95 text-on-accent font-bold text-xs transition-all disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw size={16} className={aiLoading ? "animate-spin" : ""} />
               <span>{aiLoading ? "Generating AI Recipes..." : "Run AI Generator Now"}</span>
@@ -264,24 +264,24 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
 
         {/* Live AI Execution Feedback Box */}
         {aiFeedback && (
-          <div className={`p-4 rounded-2xl border text-xs space-y-2 relative z-10 ${
+          <div className={`p-4 rounded-xl border text-xs space-y-2 relative z-10 ${
             aiFeedback.success
-              ? "bg-emerald-950/40 border-emerald-500/30 text-emerald-200"
-              : "bg-red-950/40 border-red-500/30 text-red-200"
+              ? "bg-emerald-950/40 border-emerald-500/30 text-emerald-ink"
+              : "bg-red-950/40 border-red-500/30 text-danger-ink"
           }`}>
             <div className="flex items-center justify-between font-bold">
               <span className="flex items-center gap-1.5">
                 {aiFeedback.success ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
                 {aiFeedback.message}
               </span>
-              <button onClick={() => setAiFeedback(null)} className="text-zinc-400 hover:text-white">×</button>
+              <button onClick={() => setAiFeedback(null)} className="text-content-tertiary hover:text-content">×</button>
             </div>
 
             {aiFeedback.details && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/[0.08] font-mono text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-edge-2 font-mono text-[11px]">
                 <div>Attempted: <strong>{aiFeedback.details.attempted}</strong></div>
-                <div>Accepted: <strong className="text-emerald-400">{aiFeedback.details.accepted}</strong></div>
-                <div>Rejected: <strong className="text-red-400">{aiFeedback.details.rejected}</strong></div>
+                <div>Accepted: <strong className="text-emerald-ink">{aiFeedback.details.accepted}</strong></div>
+                <div>Rejected: <strong className="text-danger-ink">{aiFeedback.details.rejected}</strong></div>
                 <div>Dupes Skipped: <strong>{aiFeedback.details.duplicatesSkipped}</strong></div>
               </div>
             )}
@@ -290,14 +290,14 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
 
         {/* LIVE LOG INSPECTOR FEEDBOARD */}
         {showLogsInspector && (
-          <div className="pt-4 border-t border-white/[0.08] space-y-3 relative z-10">
-            <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Layers size={14} className="text-[#00bfff]" />
+          <div className="pt-4 border-t border-edge-2 space-y-3 relative z-10">
+            <h3 className="text-xs font-bold text-content-secondary uppercase tracking-wider flex items-center gap-1.5">
+              <Layers size={14} className="text-accent-ink" />
               Execution Logs History (`recipeGenerationLogs`)
             </h3>
 
             {logs.length === 0 ? (
-              <div className="p-4 text-center text-xs text-zinc-500 bg-black/40 rounded-2xl border border-white/[0.05]">
+              <div className="p-4 text-center text-xs text-content-muted bg-surface-2 rounded-xl border border-edge-1">
                 No run logs recorded yet.
               </div>
             ) : (
@@ -308,26 +308,26 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
                   return (
                     <div
                       key={log.id}
-                      className="p-3.5 rounded-2xl bg-black/50 border border-white/[0.06] text-xs space-y-2"
+                      className="p-3.5 rounded-xl bg-surface-2 border border-edge-2 text-xs space-y-2"
                     >
-                      <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] text-zinc-400">
-                        <span className="font-mono text-zinc-300">{logDate}</span>
+                      <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] text-content-tertiary">
+                        <span className="font-mono text-content-secondary">{logDate}</span>
                         <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                          <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-ink font-bold">
                             {log.acceptedCount} Accepted
                           </span>
                           {log.rejectedCount > 0 && (
-                            <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold">
+                            <span className="px-2 py-0.5 rounded bg-red-500/20 text-danger-ink font-bold">
                               {log.rejectedCount} Rejected
                             </span>
                           )}
                           {log.duplicatesSkipped && log.duplicatesSkipped > 0 ? (
-                            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-ink font-bold">
                               {log.duplicatesSkipped} Dupes Skipped
                             </span>
                           ) : null}
                           {log.quotaExhausted && (
-                            <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold">
+                            <span className="px-2 py-0.5 rounded bg-violet-600/20 text-violet-ink font-bold">
                               Quota Limited
                             </span>
                           )}
@@ -339,13 +339,13 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
                           {log.recipesGenerated.map((item, i) => (
                             <span
                               key={i}
-                              className="px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/[0.08] text-white text-[11px] flex items-center gap-1.5"
+                              className="px-2.5 py-1 rounded-lg bg-surface-2 border border-edge-2 text-content text-[11px] flex items-center gap-1.5"
                             >
-                              <ChefHat size={12} className="text-[#00bfff]" />
+                              <ChefHat size={12} className="text-accent-ink" />
                               <span>{item.title}</span>
-                              <span className="text-zinc-500">({item.country})</span>
+                              <span className="text-content-muted">({item.country})</span>
                               {item.imageSource && (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/60 text-[#00bfff] font-mono flex items-center gap-1">
+                                <span className="text-[11px] px-1.5 py-0.5 rounded bg-scrim text-accent-ink font-mono flex items-center gap-1">
                                   <ImageIcon size={10} />
                                   {item.imageSource}
                                 </span>
@@ -356,7 +356,7 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
                       )}
 
                       {log.apiErrors && log.apiErrors.length > 0 && (
-                        <div className="p-2 rounded-xl bg-red-500/10 text-red-300 text-[11px] font-mono space-y-1">
+                        <div className="p-2 rounded-lg bg-red-500/10 text-danger-ink text-[11px] font-mono space-y-1">
                           {log.apiErrors.map((err, i) => (
                             <div key={i}>• {err}</div>
                           ))}
@@ -372,33 +372,33 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
       </section>
 
       {/* QUEUE FILTER TABS */}
-      <div className="flex items-center gap-2 bg-white/[0.03] p-1.5 rounded-2xl border border-white/[0.08] w-fit">
+      <div className="flex items-center gap-2 bg-surface-1 p-1.5 rounded-xl border border-edge-2 w-fit">
         <button
           onClick={() => setActiveFilter("pending_review")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             activeFilter === "pending_review"
-              ? "bg-[#00bfff] text-black shadow-md shadow-[#00bfff]/20"
-              : "text-zinc-400 hover:text-white"
+              ? "bg-sosika-cyan text-on-accent "
+              : "text-content-tertiary hover:text-content"
           }`}
         >
           Pending Review ({recipes.filter((r) => r.status === "pending_review").length || (activeFilter === "pending_review" ? recipes.length : 0)})
         </button>
         <button
           onClick={() => setActiveFilter("published")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             activeFilter === "published"
-              ? "bg-[#00bfff] text-black shadow-md shadow-[#00bfff]/20"
-              : "text-zinc-400 hover:text-white"
+              ? "bg-sosika-cyan text-on-accent "
+              : "text-content-tertiary hover:text-content"
           }`}
         >
           Published
         </button>
         <button
           onClick={() => setActiveFilter("rejected")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             activeFilter === "rejected"
-              ? "bg-[#00bfff] text-black shadow-md shadow-[#00bfff]/20"
-              : "text-zinc-400 hover:text-white"
+              ? "bg-sosika-cyan text-on-accent "
+              : "text-content-tertiary hover:text-content"
           }`}
         >
           Rejected
@@ -410,10 +410,10 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
         {/* Left Column: Recipe List */}
         <div className="lg:col-span-1 space-y-4">
           {loading ? (
-            <div className="p-8 text-center text-xs text-zinc-500">Loading queue...</div>
+            <div className="p-8 text-center text-xs text-content-muted">Loading queue...</div>
           ) : recipes.length === 0 ? (
-            <div className="p-8 text-center rounded-2xl bg-zinc-900/50 border border-white/[0.08] text-xs text-zinc-400">
-              No recipes in status: <strong className="text-[#00bfff]">{activeFilter}</strong>
+            <div className="p-8 text-center rounded-xl bg-surface-2 border border-edge-2 text-xs text-content-tertiary">
+              No recipes in status: <strong className="text-accent-ink">{activeFilter}</strong>
             </div>
           ) : (
             recipes.map((r) => {
@@ -427,32 +427,32 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
                     setEditingSlug(r.slug || "");
                     setVendorInput((r.linkedVendorIds || []).join(", "));
                   }}
-                  className={`p-4 rounded-2xl border transition-all cursor-pointer space-y-2 ${
+                  className={`p-4 rounded-xl border transition-all cursor-pointer space-y-2 ${
                     isSelected
-                      ? "bg-zinc-800/90 border-[#00bfff] shadow-lg shadow-[#00bfff]/10"
-                      : "bg-zinc-900/60 border-white/[0.08] hover:border-white/[0.2]"
+                      ? "bg-elevated border-sosika-cyan "
+                      : "bg-elevated border-edge-2 hover:border-edge-3"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="px-2 py-0.5 rounded-full bg-[#00bfff]/10 text-[#00bfff] text-[10px] font-bold border border-[#00bfff]/20">
+                    <span className="px-2 py-0.5 rounded-full bg-sosika-cyan/10 text-accent-ink text-[11px] font-bold border border-sosika-cyan/20">
                       {r.country} • {r.subcategory}
                     </span>
                     <span
-                      className={`text-[10px] px-2 py-0.5 rounded-md font-semibold capitalize ${
+                      className={`text-[11px] px-2 py-0.5 rounded-md font-semibold capitalize ${
                         r.source === "ai_generated"
-                          ? "bg-purple-500/20 text-purple-300 border border-purple-500/30"
+                          ? "bg-violet-600/20 text-violet-ink border border-violet-500/30"
                           : r.source === "user_submission"
-                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                          : "bg-blue-500/20 text-blue-300 border border-blue-500/30"
+                          ? "bg-amber-500/20 text-amber-ink border border-amber-500/30"
+                          : "bg-blue-500/20 text-accent-ink border border-blue-500/30"
                       }`}
                     >
                       {r.source.replace("_", " ")}
                     </span>
                   </div>
 
-                  <h4 className="text-sm font-bold text-white line-clamp-1">{r.title}</h4>
+                  <h4 className="text-sm font-bold text-content line-clamp-1">{r.title}</h4>
 
-                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <div className="flex items-center justify-between text-[11px] text-content-tertiary">
                     <span>{r.ingredients?.length || 0} ingr • {r.steps?.length || 0} steps</span>
                     {r.submittedByName ? <span>by {r.submittedByName}</span> : <span>AI Generated</span>}
                   </div>
@@ -465,14 +465,14 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
         {/* Right Column: Recipe Detail & Action Preview */}
         <div className="lg:col-span-2">
           {selectedRecipe ? (
-            <div className="bg-zinc-900/90 border border-white/[0.08] p-6 sm:p-8 rounded-3xl space-y-6">
+            <div className="bg-elevated border border-edge-2 p-6 sm:p-8 rounded-xl space-y-6">
               {/* Header */}
-              <div className="flex items-center justify-between flex-wrap gap-4 pb-4 border-b border-white/[0.08]">
+              <div className="flex items-center justify-between flex-wrap gap-4 pb-4 border-b border-edge-2">
                 <div>
-                  <span className="text-xs font-mono text-[#00bfff] uppercase tracking-wider">
+                  <span className="text-xs font-mono text-accent-ink uppercase tracking-wider">
                     {selectedRecipe.country} / {selectedRecipe.subcategory}
                   </span>
-                  <h3 className="text-xl font-black text-white">{selectedRecipe.title}</h3>
+                  <h3 className="text-xl font-semibold text-content">{selectedRecipe.title}</h3>
                 </div>
 
                 {activeFilter === "pending_review" && (
@@ -480,7 +480,7 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
                     <button
                       onClick={() => setRejectionModalOpen(true)}
                       disabled={actionLoading}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs border border-red-500/20 transition-all"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-danger-ink font-bold text-xs border border-red-500/20 transition-all"
                     >
                       <XCircle size={16} />
                       <span>Reject</span>
@@ -489,7 +489,7 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
                     <button
                       onClick={() => handleApprove(selectedRecipe)}
                       disabled={actionLoading}
-                      className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#00bfff] hover:bg-[#0099cc] text-black font-bold text-xs shadow-lg shadow-[#00bfff]/20 transition-all"
+                      className="flex items-center gap-1.5 px-5 py-2 rounded-lg bg-sosika-cyan hover:brightness-95 text-on-accent font-bold text-xs transition-all"
                     >
                       <CheckCircle size={16} />
                       <span>Approve & Publish</span>
@@ -500,20 +500,20 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
 
               {/* Image & Key Attributes */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-1 h-36 rounded-2xl overflow-hidden bg-zinc-800 border border-white/[0.1] relative">
+                <div className="sm:col-span-1 h-36 rounded-xl overflow-hidden bg-surface-3 border border-edge-3 relative">
                   <img
                     src={selectedRecipe.imageUrl}
                     alt={selectedRecipe.title}
                     className="w-full h-full object-cover"
                   />
                   {(selectedRecipe as any).imageSource && (
-                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/80 backdrop-blur-md text-[#00bfff] text-[9px] font-mono border border-[#00bfff]/30">
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-scrim backdrop-blur-md text-accent-ink text-[11px] font-mono border border-sosika-cyan/30">
                       {(selectedRecipe as any).imageSource}
                     </span>
                   )}
                 </div>
 
-                <div className="sm:col-span-2 space-y-2 text-xs text-zinc-300">
+                <div className="sm:col-span-2 space-y-2 text-xs text-content-secondary">
                   <p><strong>Source:</strong> {selectedRecipe.source}</p>
                   <p><strong>Submitter:</strong> {selectedRecipe.submittedByName || "AI Engine"} {selectedRecipe.submittedBySocial ? `(${selectedRecipe.submittedBySocial})` : ""}</p>
                   <p><strong>Timing:</strong> Prep {selectedRecipe.prepTimeMinutes}m | Cook {selectedRecipe.cookTimeMinutes}m | Serves {selectedRecipe.servings}</p>
@@ -522,25 +522,25 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
               </div>
 
               {/* Editable Slug & Vendor Links */}
-              <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-3">
-                <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <Edit size={14} className="text-[#00bfff]" />
+              <div className="p-4 rounded-xl bg-surface-1 border border-edge-2 space-y-3">
+                <h4 className="text-xs font-bold text-content flex items-center gap-1.5">
+                  <Edit size={14} className="text-accent-ink" />
                   Admin Configuration
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">URL Slug</label>
+                    <label className="block text-[11px] text-content-tertiary mb-1">URL Slug</label>
                     <input
                       type="text"
                       value={editingSlug}
                       onChange={(e) => setEditingSlug(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.1] text-white text-xs focus:outline-none focus:border-[#00bfff]"
+                      className="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-edge-3 text-content text-xs focus:outline-none focus:border-sosika-cyan"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
+                    <label className="block text-[11px] text-content-tertiary mb-1">
                       Linked Vendor IDs (comma separated)
                     </label>
                     <div className="flex items-center gap-2">
@@ -549,12 +549,12 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
                         value={vendorInput}
                         onChange={(e) => setVendorInput(e.target.value)}
                         placeholder="vendor_id_1, vendor_id_2"
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.1] text-white text-xs focus:outline-none focus:border-[#00bfff]"
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-surface-2 border border-edge-3 text-content text-xs focus:outline-none focus:border-sosika-cyan"
                       />
                       {activeFilter === "published" && (
                         <button
                           onClick={() => selectedRecipe.id && handleSaveVendorLinks(selectedRecipe.id)}
-                          className="px-3 py-1.5 rounded-xl bg-[#00bfff] text-black font-bold text-xs"
+                          className="px-3 py-1.5 rounded-lg bg-sosika-cyan text-on-accent font-bold text-xs"
                         >
                           <Save size={14} />
                         </button>
@@ -567,24 +567,24 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
               {/* Ingredients & Steps Preview */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
                 <div className="space-y-2">
-                  <h4 className="text-xs font-bold text-[#00bfff] uppercase">Ingredients ({selectedRecipe.ingredients?.length})</h4>
-                  <ul className="space-y-1 text-xs text-zinc-300">
+                  <h4 className="text-xs font-bold text-accent-ink uppercase">Ingredients ({selectedRecipe.ingredients?.length})</h4>
+                  <ul className="space-y-1 text-xs text-content-secondary">
                     {selectedRecipe.ingredients?.map((ing, i) => (
-                      <li key={i} className="flex justify-between border-b border-white/[0.04] py-1">
+                      <li key={i} className="flex justify-between border-b border-edge-1 py-1">
                         <span>{ing.name}</span>
-                        <span className="text-zinc-400">{ing.amount}</span>
+                        <span className="text-content-tertiary">{ing.amount}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="text-xs font-bold text-[#00bfff] uppercase">Cooking Steps ({selectedRecipe.steps?.length})</h4>
-                  <ol className="space-y-2 text-xs text-zinc-300">
+                  <h4 className="text-xs font-bold text-accent-ink uppercase">Cooking Steps ({selectedRecipe.steps?.length})</h4>
+                  <ol className="space-y-2 text-xs text-content-secondary">
                     {selectedRecipe.steps?.map((st, i) => (
                       <li key={i} className="space-y-0.5">
-                        <strong className="text-white">{i + 1}. {st.title}</strong>
-                        <p className="text-zinc-400">{st.content}</p>
+                        <strong className="text-content">{i + 1}. {st.title}</strong>
+                        <p className="text-content-tertiary">{st.content}</p>
                       </li>
                     ))}
                   </ol>
@@ -592,8 +592,8 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
               </div>
             </div>
           ) : (
-            <div className="bg-zinc-900/50 border border-white/[0.08] p-12 rounded-3xl text-center text-xs text-zinc-400 space-y-2">
-              <ChefHat size={32} className="mx-auto text-zinc-600" />
+            <div className="bg-surface-2 border border-edge-2 p-12 rounded-xl text-center text-xs text-content-tertiary space-y-2">
+              <ChefHat size={32} className="mx-auto text-content-faint" />
               <p>Select a recipe from the list to preview details and take admin action.</p>
             </div>
           )}
@@ -602,10 +602,10 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
 
       {/* Rejection Modal */}
       {rejectionModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-white/[0.1] rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl">
-            <h3 className="text-lg font-bold text-white">Reject Recipe</h3>
-            <p className="text-xs text-zinc-400">
+        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-elevated border border-edge-3 rounded-xl p-6 max-w-md w-full space-y-4 ">
+            <h3 className="text-lg font-bold text-content">Reject Recipe</h3>
+            <p className="text-xs text-content-tertiary">
               Provide a reason for rejecting this recipe submission.
             </p>
             <textarea
@@ -613,19 +613,19 @@ export default function AdminRecipesQueue({ embedded = false }: AdminRecipesQueu
               value={rejectionReasonInput}
               onChange={(e) => setRejectionReasonInput(e.target.value)}
               placeholder="e.g. Incomplete ingredient measurements or duplicate entry."
-              className="w-full p-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-white text-xs placeholder-zinc-500 focus:outline-none focus:border-[#00bfff]"
+              className="w-full p-3 rounded-lg bg-surface-2 border border-edge-3 text-content text-xs placeholder:text-content-faint focus:outline-none focus:border-sosika-cyan"
             />
             <div className="flex items-center justify-end gap-3">
               <button
                 onClick={() => setRejectionModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs font-bold text-zinc-300"
+                className="px-4 py-2 rounded-lg bg-surface-2 text-xs font-bold text-content-secondary"
               >
                 Cancel
               </button>
               <button
                 onClick={handleReject}
                 disabled={actionLoading}
-                className="px-5 py-2 rounded-xl bg-red-500 text-white text-xs font-bold hover:bg-red-600"
+                className="px-5 py-2 rounded-lg bg-red-500 text-content text-xs font-bold hover:bg-red-600"
               >
                 Confirm Rejection
               </button>

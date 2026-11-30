@@ -32,39 +32,39 @@ const AdminLogin: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-900 text-white">
-      <div className="bg-zinc-800 p-8 rounded-lg shadow-md w-full max-w-md">
-        <h2 className="text-2xl font-bold text-[#00bfff] mb-6 text-center">Admin Login</h2>
+    <div className="min-h-screen flex items-center justify-center bg-elevated text-content">
+      <div className="bg-surface-3 p-8 rounded-lg w-full max-w-md">
+        <h2 className="text-2xl font-bold text-accent-ink mb-6 text-center">Admin Login</h2>
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label htmlFor="admin-email" className="block text-sm font-medium text-zinc-400">Email</label>
+            <label htmlFor="admin-email" className="block text-sm font-medium text-content-tertiary">Email</label>
             <input
               type="email"
               id="admin-email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
-              className="mt-1 block w-full bg-zinc-700 border-zinc-600 rounded-md shadow-sm p-2 text-white focus:ring-[#00bfff] focus:border-[#00bfff]"
+              className="mt-1 block w-full bg-surface-3 border-edge-3 rounded-md shadow-sm p-2 text-content focus:ring-sosika-cyan focus:border-sosika-cyan"
               required
             />
           </div>
           <div>
-            <label htmlFor="admin-password" className="block text-sm font-medium text-zinc-400">Password</label>
+            <label htmlFor="admin-password" className="block text-sm font-medium text-content-tertiary">Password</label>
             <input
               type="password"
               id="admin-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
-              className="mt-1 block w-full bg-zinc-700 border-zinc-600 rounded-md shadow-sm p-2 text-white focus:ring-[#00bfff] focus:border-[#00bfff]"
+              className="mt-1 block w-full bg-surface-3 border-edge-3 rounded-md shadow-sm p-2 text-content focus:ring-sosika-cyan focus:border-sosika-cyan"
               required
             />
           </div>
-          {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+          {error && <p className="text-danger-ink text-sm text-center">{error}</p>}
           <button
             type="submit"
             disabled={loading}
-            className="w-full flex items-center justify-center gap-2 bg-[#00bfff] text-black font-bold py-2 rounded-md hover:bg-[#0099cc] focus:outline-none focus:ring-2 focus:ring-[#00bfff] focus:ring-offset-2 focus:ring-offset-zinc-800 disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 bg-sosika-cyan text-on-accent font-bold py-2 rounded-md hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-sosika-cyan focus:ring-offset-2 focus:ring-offset-zinc-800 disabled:opacity-60"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {loading ? 'Signing in…' : 'Sign In'}

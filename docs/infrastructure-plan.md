@@ -542,3 +542,45 @@ First of four admin branches (A1 telemetry, A2 shell, A3 insights, A4 people); t
 - The nightly rollup reads that day's orders, SMS and links, and writes one doc plus one per customer.
 - "Today" in the console reads only when an admin looks, with a 60 s cache.
 - PostHog: page views and web vitals add events; the free tier is 1M a month.
+
+## A2 · `admin/shell`: the new admin console (not deployed)
+
+Built on `admin/telemetry` (A1), so merge A1 first.
+
+### What changed
+| Area | Change |
+|---|---|
+| Shell | `/admin/*` is lazy-loaded (`src/pages/admin/AdminApp.tsx`), so customers no longer download the admin or Leaflet. It has a sidebar grouped into Operations, Messaging, People, Catalog and Money, a URL per section (`/admin/orders`, `/admin/menu`, …), ⌘K / "/" quick search (sections, plus order search by id, code or phone), and a mobile drawer. Light, dark and system themes come from the app's theme tokens. Sections are registered in `src/pages/admin/nav.tsx`. |
+| Primitives | `src/components/admin/ui/`: `Button`, `Input`/`Select`/`Switch`, `Panel`/`PageHeader`, `Badge` and the status map, `StatTile`, `DataTable`, `Tabs`, `Sheet`, toasts and confirm dialogs, `DateRangePicker`, and formatting helpers. |
+| Orders | Rebuilt. The range is bounded (latest 500), with status tabs, search (also via `?q=`), and a details sheet with call and WhatsApp buttons. **Status changes go through `/transitionOrder`** (server state machine plus audit log) instead of direct writes. New admin-only moves: ready → on the way → delivered, and cancel from preparing/ready/on the way. |
+| Overview | Rebuilt on bounded data. Wallet totals, photo counts and actual photo-reward payouts are server-side `count()`/`sum()` aggregations. The hardcoded 1000 TZS fallbacks and the dead `app_entries` panel are gone. |
+| Map | Bounded orders, and vendors are read once. **No more invented positions:** orders without a location are counted ("48 without a location") instead of being drawn near the vendor. The average distance is measured from real routes. |
+| Push | The subscriber count is a server `count()`; it used to download every token. |
+| Other tools | Moved in and restyled onto the theme tokens by a codemod; behaviour is unchanged. `alert()` became toasts and `window.confirm` a confirm dialog. VendorManager's three forms and MenuItemManager's edit and price-history modals are now separate files, and the three copied Cloudinary uploaders use `services/cloudinary.ts`. |
+| Customer popup | The "Free Delivery is Back" announcement no longer opens on admin or vendor pages. |
+
+**Checks:**
+- `tsc -b` and `vite build` pass. Admin is its own chunk (`AdminApp` 80 KB, `MapSection` 166 KB, both out of the main bundle).
+- Worker: 93 tests pass (+1 for the admin moves).
+- No lint errors in the new files.
+- Walked through Overview, Orders (with the sheet), Menu and Map on the emulators, in dark and light, at desktop and 390 px. At 390 px there is no sideways scroll.
+
+### Deploy
+1. Merge, after A1:
+   ```bash
+   git switch main
+   git merge --ff-only admin/shell
+   ```
+2. Deploy the Worker first (new admin moves):
+   ```bash
+   cd workers && npm ci && npm test && npx wrangler deploy
+   ```
+3. Deploy the frontend: `git push origin main` (Netlify).
+4. Check:
+   - open `https://app.sosika.co.tz/admin`, sign in, and click through every section;
+   - change an order's status from its sheet and see a row in `order_events`;
+   - make sure `/admin/recipes` still opens.
+
+### Rollback
+- **Frontend:** Netlify → previous deploy brings back the old one-page dashboard.
+- **Worker:** `npx wrangler rollback`. The old dashboard doesn't use the new moves.

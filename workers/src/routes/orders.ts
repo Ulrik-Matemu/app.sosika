@@ -2,7 +2,8 @@
  * Order status endpoints for signed-in vendors and admins.
  *
  *  - POST /transitionOrder {orderId, to, prepMinutes?, reason?}
- *      The vendor dashboard's accept / decline / ready buttons. Runs the
+ *      The vendor dashboard's accept / decline / ready buttons, and the admin
+ *      console's status changes (delivery steps, cancel). Runs the
  *      server state machine (lib/orderMachine.ts), then the customer push and
  *      SMS (lib/orderSideEffects.ts).
  *  - POST /notifyOrderStatus {orderId}
@@ -21,7 +22,8 @@ import { loadOrderSettings } from "../lib/orderSettings";
 
 export const orderRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-const DASHBOARD_TARGETS: OrderStatus[] = ["preparing", "declined", "ready_for_pickup", "cancelled"];
+// The state machine decides who may make each move; delivery steps and cancel are admin-only.
+const DASHBOARD_TARGETS: OrderStatus[] = ["preparing", "declined", "ready_for_pickup", "out_for_delivery", "delivered", "cancelled"];
 
 orderRoutes.post("/transitionOrder", requireAuth, async (c) => {
   const body = await c.req.json<{ orderId?: string; to?: string; prepMinutes?: number; reason?: string }>();

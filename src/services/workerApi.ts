@@ -141,3 +141,14 @@ export function notifyOrderStatus(orderId: string) {
     { auth: true }
   );
 }
+
+// ---------------------------------------------------------------------------
+// Admin console (needs the `admin` custom claim; see workers/src/routes/admin.ts)
+// ---------------------------------------------------------------------------
+
+export type AdminOrderTarget = VendorOrderTarget | "out_for_delivery" | "delivered" | "cancelled";
+
+/** Admin status change through the server state machine (audited in order_events). */
+export function adminTransitionOrder(data: { orderId: string; to: AdminOrderTarget; prepMinutes?: number; reason?: string }) {
+  return callWorker<{ success: boolean; status: string; readyBy: string | null }>("/transitionOrder", data, { auth: true });
+}

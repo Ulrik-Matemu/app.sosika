@@ -43,6 +43,8 @@
     --accent-ink: #00BFFF;
     --amber-ink: #F5B200;
     --emerald-ink: #34D399;
+    --danger-ink: #F87171;
+    --violet-ink: #A78BFA;
 
     --radius: 0.5rem;
     --glass-blur: 20px;
@@ -132,6 +134,8 @@
     --accent-ink: #0077A3;
     --amber-ink: #8A6300;
     --emerald-ink: #0F7A54;
+    --danger-ink: #B42318;
+    --violet-ink: #6D28D9;
     --chrome: rgba(255, 255, 255, 0.82);
     --scrim: rgba(9, 9, 11, 0.45);
     --shimmer-from: rgba(9, 9, 11, 0.04);

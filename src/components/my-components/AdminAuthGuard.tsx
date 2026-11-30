@@ -47,9 +47,9 @@ export default function AdminAuthGuard({ children }: AdminAuthGuardProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0a0a0b] text-white flex flex-col items-center justify-center gap-3 font-sans">
-        <Loader2 className="w-8 h-8 text-[#00bfff] animate-spin" />
-        <span className="text-xs text-zinc-500 tracking-wider">Verifying admin session...</span>
+      <div className="min-h-screen bg-ground text-content flex flex-col items-center justify-center gap-3 font-sans">
+        <Loader2 className="w-8 h-8 text-accent-ink animate-spin" />
+        <span className="text-xs text-content-muted tracking-wider">Verifying admin session...</span>
       </div>
     );
   }

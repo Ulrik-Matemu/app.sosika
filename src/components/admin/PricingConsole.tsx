@@ -127,27 +127,27 @@ export default function PricingConsole() {
   return (
     <div className="space-y-8 font-sans pb-12">
       {/* Header Banner */}
-      <div className="bg-white/[0.02] border border-white/[0.08] p-6 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-surface-1 border border-edge-2 p-6 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#00bfff]/10 border border-[#00bfff]/20 text-[#00bfff] flex items-center justify-center font-bold">
+            <div className="w-9 h-9 rounded-lg bg-sosika-cyan/10 border border-sosika-cyan/20 text-accent-ink flex items-center justify-center font-bold">
               <DollarSign size={20} />
             </div>
-            <h2 className="text-lg font-black text-white tracking-tight">Platform Fee Pricing Engine</h2>
+            <h2 className="text-lg font-semibold text-content tracking-tight">Platform Fee Pricing Engine</h2>
           </div>
-          <p className="text-xs text-zinc-400 mt-1 max-w-xl">
+          <p className="text-xs text-content-tertiary mt-1 max-w-xl">
             Configure dynamic distance-based delivery tariffs, night surcharges, and order platform service fees in real-time across the application.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono bg-white/[0.03] px-3.5 py-2 rounded-xl border border-white/[0.08]">
-          <span className="text-zinc-400">Status:</span>
+        <div className="flex items-center gap-2 text-xs font-mono bg-surface-1 px-3.5 py-2 rounded-lg border border-edge-2">
+          <span className="text-content-tertiary">Status:</span>
           {config.loaded ? (
-            <span className="text-emerald-400 font-bold flex items-center gap-1">
+            <span className="text-emerald-ink font-bold flex items-center gap-1">
               <CheckCircle size={13} /> Live Sync Active
             </span>
           ) : (
-            <span className="text-amber-400 font-bold flex items-center gap-1">
+            <span className="text-amber-ink font-bold flex items-center gap-1">
               <RefreshCw size={13} className="animate-spin" /> Loading Rules...
             </span>
           )}
@@ -155,7 +155,7 @@ export default function PricingConsole() {
       </div>
 
       {error && (
-        <div className="p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-2xl text-xs font-bold">
+        <div className="p-4 bg-red-500/10 border border-red-500/20 text-danger-ink rounded-xl text-xs font-bold">
           {error}
         </div>
       )}
@@ -166,122 +166,122 @@ export default function PricingConsole() {
           {/* Delivery Configuration Form */}
           <form
             onSubmit={handleSaveDeliveryConfig}
-            className="bg-white/[0.02] border border-white/[0.08] p-6 rounded-3xl space-y-5"
+            className="bg-surface-1 border border-edge-2 p-6 rounded-xl space-y-5"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-white">
-                <Truck size={18} className="text-[#00bfff]" />
+            <div className="flex items-center justify-between pb-3 border-b border-edge-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-content">
+                <Truck size={18} className="text-accent-ink" />
                 <span>Distance & Delivery Pricing Tariffs</span>
               </div>
-              <span className="text-[10px] text-zinc-500 font-mono">system_settings/global.delivery</span>
+              <span className="text-[11px] text-content-muted font-mono">system_settings/global.delivery</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               {/* Distance Rate */}
-              <div className="space-y-1.5 bg-white/[0.02] p-3.5 rounded-2xl border border-white/[0.06]">
-                <label className="text-zinc-300 font-bold flex items-center justify-between">
+              <div className="space-y-1.5 bg-surface-1 p-3.5 rounded-xl border border-edge-2">
+                <label className="text-content-secondary font-bold flex items-center justify-between">
                   <span>Price per KM (TZS)</span>
-                  <span className="text-[10px] font-mono text-[#00bfff]">Active: {config.pricePerKm}</span>
+                  <span className="text-[11px] font-mono text-accent-ink">Active: {config.pricePerKm}</span>
                 </label>
-                <p className="text-[11px] text-zinc-500">Factor multiplied by straight-line distance in kilometers.</p>
+                <p className="text-[11px] text-content-muted">Factor multiplied by straight-line distance in kilometers.</p>
                 <input
                   type="number"
                   min="0"
                   step="50"
                   value={pricePerKm}
                   onChange={(e) => setPricePerKm(Number(e.target.value))}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan font-mono"
                 />
               </div>
 
               {/* Minimum Base Fee */}
-              <div className="space-y-1.5 bg-white/[0.02] p-3.5 rounded-2xl border border-white/[0.06]">
-                <label className="text-zinc-300 font-bold flex items-center justify-between">
+              <div className="space-y-1.5 bg-surface-1 p-3.5 rounded-xl border border-edge-2">
+                <label className="text-content-secondary font-bold flex items-center justify-between">
                   <span>Minimum Base Fee Floor (TZS)</span>
-                  <span className="text-[10px] font-mono text-[#00bfff]">Active: {config.minBaseFee}</span>
+                  <span className="text-[11px] font-mono text-accent-ink">Active: {config.minBaseFee}</span>
                 </label>
-                <p className="text-[11px] text-zinc-500">Minimum delivery charge even for very short distances.</p>
+                <p className="text-[11px] text-content-muted">Minimum delivery charge even for very short distances.</p>
                 <input
                   type="number"
                   min="0"
                   step="100"
                   value={minBaseFee}
                   onChange={(e) => setMinBaseFee(Number(e.target.value))}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan font-mono"
                 />
               </div>
 
               {/* Nighttime Surcharge */}
-              <div className="space-y-1.5 bg-white/[0.02] p-3.5 rounded-2xl border border-white/[0.06]">
-                <label className="text-zinc-300 font-bold flex items-center justify-between">
+              <div className="space-y-1.5 bg-surface-1 p-3.5 rounded-xl border border-edge-2">
+                <label className="text-content-secondary font-bold flex items-center justify-between">
                   <span className="flex items-center gap-1">
-                    <Clock size={13} className="text-purple-400" />
+                    <Clock size={13} className="text-violet-ink" />
                     <span>Nighttime Surcharge (TZS)</span>
                   </span>
-                  <span className="text-[10px] font-mono text-[#00bfff]">Active: {config.nighttimeSurcharge}</span>
+                  <span className="text-[11px] font-mono text-accent-ink">Active: {config.nighttimeSurcharge}</span>
                 </label>
-                <p className="text-[11px] text-zinc-500">Extra charge applied to orders placed between 19:00 and 06:00.</p>
+                <p className="text-[11px] text-content-muted">Extra charge applied to orders placed between 19:00 and 06:00.</p>
                 <input
                   type="number"
                   min="0"
                   step="100"
                   value={nighttimeSurcharge}
                   onChange={(e) => setNighttimeSurcharge(Number(e.target.value))}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan font-mono"
                 />
               </div>
 
               {/* ASAP Surcharge */}
-              <div className="space-y-1.5 bg-white/[0.02] p-3.5 rounded-2xl border border-white/[0.06]">
-                <label className="text-zinc-300 font-bold flex items-center justify-between">
+              <div className="space-y-1.5 bg-surface-1 p-3.5 rounded-xl border border-edge-2">
+                <label className="text-content-secondary font-bold flex items-center justify-between">
                   <span className="flex items-center gap-1">
-                    <Zap size={13} className="text-amber-400" />
+                    <Zap size={13} className="text-amber-ink" />
                     <span>ASAP Premium Surcharge (TZS)</span>
                   </span>
-                  <span className="text-[10px] font-mono text-[#00bfff]">Active: {config.asapSurcharge}</span>
+                  <span className="text-[11px] font-mono text-accent-ink">Active: {config.asapSurcharge}</span>
                 </label>
-                <p className="text-[11px] text-zinc-500">Flat surcharge added when customer selects ASAP priority delivery.</p>
+                <p className="text-[11px] text-content-muted">Flat surcharge added when customer selects ASAP priority delivery.</p>
                 <input
                   type="number"
                   min="0"
                   step="100"
                   value={asapSurcharge}
                   onChange={(e) => setAsapSurcharge(Number(e.target.value))}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan font-mono"
                 />
               </div>
             </div>
 
             {/* Rounding Unit */}
-            <div className="space-y-1.5 bg-white/[0.02] p-3.5 rounded-2xl border border-white/[0.06] text-xs">
-              <label className="text-zinc-300 font-bold flex items-center justify-between">
+            <div className="space-y-1.5 bg-surface-1 p-3.5 rounded-xl border border-edge-2 text-xs">
+              <label className="text-content-secondary font-bold flex items-center justify-between">
                 <span>Rounding Precision Unit (TZS)</span>
-                <span className="text-[10px] font-mono text-[#00bfff]">Active: {config.roundingUnit} TZS</span>
+                <span className="text-[11px] font-mono text-accent-ink">Active: {config.roundingUnit} TZS</span>
               </label>
-              <p className="text-[11px] text-zinc-500">Calculated fee is rounded up to the nearest multiple of this number (e.g. 100).</p>
+              <p className="text-[11px] text-content-muted">Calculated fee is rounded up to the nearest multiple of this number (e.g. 100).</p>
               <input
                 type="number"
                 min="10"
                 step="10"
                 value={roundingUnit}
                 onChange={(e) => setRoundingUnit(Number(e.target.value))}
-                className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff] font-mono"
+                className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan font-mono"
               />
             </div>
 
             <div className="flex items-center justify-between pt-2">
               {deliverySuccess ? (
-                <span className="text-xs text-emerald-400 font-bold flex items-center gap-1">
+                <span className="text-xs text-emerald-ink font-bold flex items-center gap-1">
                   <CheckCircle size={14} /> {deliverySuccess}
                 </span>
               ) : (
-                <span className="text-[11px] text-zinc-500">Changes update customer checkouts instantly.</span>
+                <span className="text-[11px] text-content-muted">Changes update customer checkouts instantly.</span>
               )}
 
               <button
                 type="submit"
                 disabled={savingDelivery}
-                className="bg-[#00bfff] hover:bg-[#00a8e6] text-black font-extrabold px-5 py-2.5 rounded-xl text-xs transition-all cursor-pointer shadow-lg shadow-[#00bfff]/20 disabled:opacity-50 flex items-center gap-1.5"
+                className="bg-sosika-cyan hover:brightness-95 text-on-accent font-semibold px-5 py-2.5 rounded-lg text-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
               >
                 <Save size={14} />
                 <span>{savingDelivery ? "Saving Rules..." : "Save Delivery Tariff"}</span>
@@ -292,22 +292,22 @@ export default function PricingConsole() {
           {/* Platform Service Fee Form */}
           <form
             onSubmit={handleSaveServiceFee}
-            className="bg-white/[0.02] border border-white/[0.08] p-6 rounded-3xl space-y-4"
+            className="bg-surface-1 border border-edge-2 p-6 rounded-xl space-y-4"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-white">
-                <Tag size={18} className="text-emerald-400" />
+            <div className="flex items-center justify-between pb-3 border-b border-edge-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-content">
+                <Tag size={18} className="text-emerald-ink" />
                 <span>Platform Service Fee</span>
               </div>
-              <span className="text-[10px] text-zinc-500 font-mono">system_settings/global.serviceFee</span>
+              <span className="text-[11px] text-content-muted font-mono">system_settings/global.serviceFee</span>
             </div>
 
-            <div className="bg-white/[0.02] p-4 rounded-2xl border border-white/[0.06] space-y-2 text-xs">
-              <label className="text-zinc-300 font-bold flex items-center justify-between">
+            <div className="bg-surface-1 p-4 rounded-xl border border-edge-2 space-y-2 text-xs">
+              <label className="text-content-secondary font-bold flex items-center justify-between">
                 <span>Fixed Platform Service Fee per Order (TZS)</span>
-                <span className="text-[10px] font-mono text-emerald-400">Active: {config.serviceFee.toLocaleString()} TZS</span>
+                <span className="text-[11px] font-mono text-emerald-ink">Active: {config.serviceFee.toLocaleString()} TZS</span>
               </label>
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-content-muted">
                 Fixed commission/service fee charged to the customer on every single transaction.
               </p>
               <input
@@ -316,23 +316,23 @@ export default function PricingConsole() {
                 step="100"
                 value={serviceFee}
                 onChange={(e) => setServiceFee(Number(e.target.value))}
-                className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-emerald-400 font-mono text-sm"
+                className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-emerald-400 font-mono text-sm"
               />
             </div>
 
             <div className="flex items-center justify-between pt-1">
               {serviceSuccess ? (
-                <span className="text-xs text-emerald-400 font-bold flex items-center gap-1">
+                <span className="text-xs text-emerald-ink font-bold flex items-center gap-1">
                   <CheckCircle size={14} /> {serviceSuccess}
                 </span>
               ) : (
-                <span className="text-[11px] text-zinc-500">Applied automatically to every checkout cart.</span>
+                <span className="text-[11px] text-content-muted">Applied automatically to every checkout cart.</span>
               )}
 
               <button
                 type="submit"
                 disabled={savingService}
-                className="bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold px-5 py-2.5 rounded-xl text-xs transition-all cursor-pointer shadow-lg shadow-emerald-500/20 disabled:opacity-50 flex items-center gap-1.5"
+                className="bg-emerald-500 hover:bg-emerald-400 text-on-accent font-semibold px-5 py-2.5 rounded-lg text-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
               >
                 <Save size={14} />
                 <span>{savingService ? "Saving..." : "Save Service Fee"}</span>
@@ -343,45 +343,45 @@ export default function PricingConsole() {
 
         {/* Right Column: Live Price Simulator (1 col) */}
         <div className="space-y-6">
-          <div className="bg-white/[0.02] border border-white/[0.08] p-6 rounded-3xl space-y-5 sticky top-24">
-            <div className="flex items-center gap-2 pb-3 border-b border-white/[0.06] text-sm font-extrabold text-white">
-              <Calculator size={18} className="text-[#00bfff]" />
+          <div className="bg-surface-1 border border-edge-2 p-6 rounded-xl space-y-5 sticky top-24">
+            <div className="flex items-center gap-2 pb-3 border-b border-edge-2 text-sm font-semibold text-content">
+              <Calculator size={18} className="text-accent-ink" />
               <span>Live Checkout Fee Simulator</span>
             </div>
 
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-content-tertiary">
               Test how your unsaved or saved rules calculate total fees for customers in real-time.
             </p>
 
             <div className="space-y-3.5 text-xs">
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Test Distance (KM)</label>
+                <label className="text-content-secondary font-bold block mb-1">Test Distance (KM)</label>
                 <input
                   type="number"
                   step="0.1"
                   min="0.1"
                   value={testDistance}
                   onChange={(e) => setTestDistance(Number(e.target.value))}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan font-mono"
                 />
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Delivery Channel</label>
+                <label className="text-content-secondary font-bold block mb-1">Delivery Channel</label>
                 <select
                   value={testDeliveryOption}
                   onChange={(e) => setTestDeliveryOption(e.target.value as any)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff]"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan"
                 >
-                  <option value="bodaboda" className="bg-zinc-900">Bodaboda (Standard)</option>
-                  <option value="asap" className="bg-zinc-900">ASAP by Sosika (Premium)</option>
-                  <option value="free" className="bg-zinc-900">Free Delivery Pass</option>
-                  <option value="pickup" className="bg-zinc-900">Self Pickup</option>
+                  <option value="bodaboda" className="bg-elevated">Bodaboda (Standard)</option>
+                  <option value="asap" className="bg-elevated">ASAP by Sosika (Premium)</option>
+                  <option value="free" className="bg-elevated">Free Delivery Pass</option>
+                  <option value="pickup" className="bg-elevated">Self Pickup</option>
                 </select>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06]">
-                <span className="text-zinc-300 font-bold">Simulate Nighttime (19:00 - 06:00)</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-1 border border-edge-2">
+                <span className="text-content-secondary font-bold">Simulate Nighttime (19:00 - 06:00)</span>
                 <input
                   type="checkbox"
                   checked={isNighttime}
@@ -392,48 +392,48 @@ export default function PricingConsole() {
             </div>
 
             {/* Calculation Breakdown Output */}
-            <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 space-y-2.5 text-xs">
-              <div className="text-[10px] uppercase font-mono font-bold text-zinc-500 tracking-wider">
+            <div className="bg-surface-2 border border-edge-2 rounded-xl p-4 space-y-2.5 text-xs">
+              <div className="text-[11px] uppercase font-mono font-bold text-content-muted tracking-wider">
                 Simulated Receipt Breakdown
               </div>
 
-              <div className="flex justify-between text-zinc-400">
+              <div className="flex justify-between text-content-tertiary">
                 <span>Sample Food Subtotal</span>
-                <span className="font-mono text-zinc-200">5,000 TZS</span>
+                <span className="font-mono text-content-secondary">5,000 TZS</span>
               </div>
 
-              <div className="flex justify-between text-zinc-400">
+              <div className="flex justify-between text-content-tertiary">
                 <span>Calculated Base Distance Fee</span>
-                <span className="font-mono text-zinc-200">{calcBase.toLocaleString()} TZS</span>
+                <span className="font-mono text-content-secondary">{calcBase.toLocaleString()} TZS</span>
               </div>
 
               {testDeliveryOption === "asap" && (
-                <div className="flex justify-between text-amber-400">
+                <div className="flex justify-between text-amber-ink">
                   <span>+ ASAP Surcharge</span>
                   <span className="font-mono">+{(asapSurcharge || 0).toLocaleString()} TZS</span>
                 </div>
               )}
 
               {isNighttime && testDeliveryOption !== "free" && testDeliveryOption !== "pickup" && (
-                <div className="flex justify-between text-purple-400">
+                <div className="flex justify-between text-violet-ink">
                   <span>+ Nighttime Surcharge</span>
                   <span className="font-mono">+{(nighttimeSurcharge || 0).toLocaleString()} TZS</span>
                 </div>
               )}
 
-              <div className="flex justify-between text-zinc-300 font-bold pt-1 border-t border-white/[0.06]">
+              <div className="flex justify-between text-content-secondary font-bold pt-1 border-t border-edge-2">
                 <span>Total Delivery Fee</span>
-                <span className="font-mono text-[#00bfff]">{simulatedDeliveryFee.toLocaleString()} TZS</span>
+                <span className="font-mono text-accent-ink">{simulatedDeliveryFee.toLocaleString()} TZS</span>
               </div>
 
-              <div className="flex justify-between text-zinc-400">
+              <div className="flex justify-between text-content-tertiary">
                 <span>Platform Service Fee</span>
-                <span className="font-mono text-emerald-400">{(serviceFee || 0).toLocaleString()} TZS</span>
+                <span className="font-mono text-emerald-ink">{(serviceFee || 0).toLocaleString()} TZS</span>
               </div>
 
-              <div className="flex justify-between text-sm font-extrabold text-white pt-2 border-t border-white/[0.08]">
+              <div className="flex justify-between text-sm font-semibold text-content pt-2 border-t border-edge-2">
                 <span>Simulated Order Total</span>
-                <span className="font-mono text-emerald-400">{simulatedGrandTotal.toLocaleString()} TZS</span>
+                <span className="font-mono text-emerald-ink">{simulatedGrandTotal.toLocaleString()} TZS</span>
               </div>
             </div>
           </div>

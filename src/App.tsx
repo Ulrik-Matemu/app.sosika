@@ -1,6 +1,6 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import { MapProvider } from "./services/map-provider";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import "./App.css";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { analytics, logEvent } from "./firebase";
@@ -26,7 +26,6 @@ import MoodSelection from "./pages/mood/MoodSelection";
 import LocationSelection from "./pages/mood/LocationSelection";
 import ResultsPage from "./pages/mood/ResultsPage";
 import SearchPage from "./pages/search/SearchPage";
-import AdminDashboard from "./pages/admin/Dashboard";
 import VendorMenuPage from "./pages/vendor/MenuPage";
 import AppEntryTracker from "./components/my-components/AppEntryTracker";
 import VendorOnboarding from "./pages/vendor-portal/vendor-onboarding";
@@ -42,8 +41,6 @@ import RecipeCountryPage from "./pages/recipes/RecipeCountryPage";
 import RecipeSubcategoryPage from "./pages/recipes/RecipeSubcategoryPage";
 import RecipeDetailPage from "./pages/recipes/RecipeDetailPage";
 import RecipeSubmitPage from "./pages/recipes/RecipeSubmitPage";
-import AdminRecipesQueue from "./pages/admin/AdminRecipesQueue";
-import AdminAuthGuard from "./components/my-components/AdminAuthGuard";
 import NotificationHandler from "./components/my-components/notification-handler";
 import { useNotifications } from "./hooks/useNotifications";
 import ScrollToTop from "./components/my-components/ScrollToTop";
@@ -53,8 +50,23 @@ import { AuthProvider } from "./context/AuthContext";
 import SettingsPage from "./pages/settings/SettingsPage";
 import PreferencesSync from "./components/PreferencesSync";
 
+// The admin console is its own chunk: customers never download it.
+const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
+
 function AnimatedRoutes() {
   const location = useLocation();
+
+  // Admin has its own nested routes; keying it by pathname (as below) would
+  // remount the whole console on every section change.
+  if (location.pathname === "/admin" || location.pathname.startsWith("/admin/")) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-ground" />}>
+        <Routes>
+          <Route path="/admin/*" element={<AdminApp />} />
+        </Routes>
+      </Suspense>
+    );
+  }
 
   return (
     <AnimatePresence mode="wait">
@@ -66,13 +78,6 @@ function AnimatedRoutes() {
           <Route path="/mood/results" element={<ResultsPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/vendor/:vendorId/menu" element={<VendorMenuPage />} />
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route
-            path="/admin/recipes"
-            element={
-              <AdminAuthGuard>{() => <AdminRecipesQueue />}</AdminAuthGuard>
-            }
-          />
           <Route path="/vendor-onboarding" element={<VendorOnboarding />} />
           <Route path="/vendor-auth" element={<VendorAuthPortal />} />
           <Route path="/orders" element={<OrdersPage />} />

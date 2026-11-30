@@ -1,3 +1,4 @@
+import { notify } from "./ui";
 import React, { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { doc, getDoc, setDoc } from "firebase/firestore";
@@ -67,7 +68,7 @@ export default function FreeDeliveryManager() {
       }
     } catch (err) {
       console.error("Error updating global free delivery setting:", err);
-      alert("Failed to update global free delivery setting.");
+      notify.error("Failed to update global free delivery setting.");
     } finally {
       setUpdatingGlobal(false);
     }
@@ -129,7 +130,7 @@ export default function FreeDeliveryManager() {
       setUserPassData((prev: any) => ({ ...prev, enabled: newEnabledState }));
     } catch (err) {
       console.error("User pass update error:", err);
-      alert("Failed to update user pass.");
+      notify.error("Failed to update user pass.");
     } finally {
       setUpdatingUser(false);
     }
@@ -159,7 +160,7 @@ export default function FreeDeliveryManager() {
         usesLeft: 3,
         lastResetTimestamp: Date.now(),
       }));
-      alert(`Free delivery pass for ${userPassData.phone} reset to 3 uses!`);
+      notify.success(`Free delivery pass for ${userPassData.phone} reset to 3 uses!`);
       sendNotificationApi({
         title: "Free deliveries restored!",
         body: "You've got 3 free deliveries again. Order now to use them.",
@@ -168,7 +169,7 @@ export default function FreeDeliveryManager() {
       }).catch((err) => console.warn("Failed to push free-delivery reset notification:", err));
     } catch (err) {
       console.error("User pass reset error:", err);
-      alert("Failed to reset user pass.");
+      notify.error("Failed to reset user pass.");
     } finally {
       setUpdatingUser(false);
     }
@@ -177,23 +178,23 @@ export default function FreeDeliveryManager() {
   return (
     <div className="space-y-6 font-sans">
       {/* Global Master Switch */}
-      <div className="bg-white/[0.02] border border-white/[0.08] rounded-3xl p-6 space-y-4">
+      <div className="bg-surface-1 border border-edge-2 rounded-xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <Gift size={20} className="text-emerald-400" />
-              <h3 className="text-base font-extrabold text-white">Global Free Delivery Feature Control</h3>
+              <Gift size={20} className="text-emerald-ink" />
+              <h3 className="text-base font-semibold text-content">Global Free Delivery Feature Control</h3>
               <span
-                className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border ${
+                className={`text-[11px] font-semibold uppercase px-2.5 py-0.5 rounded-full border ${
                   globalEnabled
-                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                    : "bg-red-500/10 text-red-400 border-red-500/20"
+                    ? "bg-emerald-500/10 text-emerald-ink border-emerald-500/20"
+                    : "bg-red-500/10 text-danger-ink border-red-500/20"
                 }`}
               >
                 {globalEnabled ? "Active Platform-Wide" : "Disabled Platform-Wide"}
               </span>
             </div>
-            <p className="text-xs text-zinc-400 mt-1 max-w-xl">
+            <p className="text-xs text-content-tertiary mt-1 max-w-xl">
               Turn the 3 Free Deliveries per 2-week promotion ON or OFF for all users across the entire platform.
             </p>
           </div>
@@ -201,10 +202,10 @@ export default function FreeDeliveryManager() {
           <button
             onClick={handleToggleGlobal}
             disabled={loadingGlobal || updatingGlobal}
-            className={`px-5 py-3 rounded-2xl font-extrabold text-xs flex items-center gap-2 transition-all cursor-pointer shadow-lg disabled:opacity-50 shrink-0 ${
+            className={`px-5 py-3 rounded-xl font-semibold text-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 shrink-0 ${
               globalEnabled
-                ? "bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 shadow-red-500/10"
-                : "bg-emerald-500 hover:bg-emerald-400 text-black shadow-emerald-500/20"
+                ? "bg-red-500/10 hover:bg-red-500/20 text-danger-ink border border-red-500/20"
+                : "bg-emerald-500 hover:bg-emerald-400 text-on-accent"
             }`}
           >
             <Power size={16} />
@@ -214,14 +215,14 @@ export default function FreeDeliveryManager() {
       </div>
 
       {/* Per-User Pass Control Panel */}
-      <div className="bg-white/[0.02] border border-white/[0.08] rounded-3xl p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
+      <div className="bg-surface-1 border border-edge-2 rounded-xl p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-edge-2">
           <div>
-            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-              <UserCheck size={18} className="text-[#00bfff]" />
+            <h3 className="text-sm font-semibold text-content flex items-center gap-2">
+              <UserCheck size={18} className="text-accent-ink" />
               <span>Customer Specific Free Delivery Pass Override</span>
             </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-content-tertiary mt-0.5">
               Enable, disable, or reset free delivery passes for specific customer phone numbers
             </p>
           </div>
@@ -229,19 +230,19 @@ export default function FreeDeliveryManager() {
           {/* Search Box */}
           <form onSubmit={handleSearchUser} className="flex items-center gap-2 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-64">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-content-muted" />
               <input
                 type="tel"
                 placeholder="Search Phone (e.g. 0760...)"
                 value={searchPhone}
                 onChange={(e) => setSearchPhone(e.target.value)}
-                className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00bfff] font-mono"
+                className="w-full bg-surface-2 border border-edge-2 rounded-lg py-2 pl-9 pr-3 text-xs text-content placeholder:text-content-faint outline-none focus:border-sosika-cyan font-mono"
               />
             </div>
             <button
               type="submit"
               disabled={loadingUser || !searchPhone}
-              className="bg-[#00bfff] hover:bg-[#00a8e6] text-black font-extrabold px-4 py-2 rounded-xl text-xs transition-all cursor-pointer disabled:opacity-50"
+              className="bg-sosika-cyan hover:brightness-95 text-on-accent font-semibold px-4 py-2 rounded-lg text-xs transition-all cursor-pointer disabled:opacity-50"
             >
               {loadingUser ? "Searching..." : "Lookup Pass"}
             </button>
@@ -250,23 +251,23 @@ export default function FreeDeliveryManager() {
 
         {/* User Pass Details & Controls */}
         {userPassData && (
-          <div className="bg-white/[0.02] border border-white/[0.08] rounded-2xl p-5 space-y-4">
+          <div className="bg-surface-1 border border-edge-2 rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                <span className="text-[11px] font-bold text-content-tertiary uppercase tracking-wider block">
                   Target Account
                 </span>
-                <span className="font-mono font-extrabold text-sm text-[#00bfff]">
+                <span className="font-mono font-semibold text-sm text-accent-ink">
                   +{userPassData.phone}
                 </span>
               </div>
 
               <div className="flex items-center gap-3 text-xs">
                 <div>
-                  <span className="text-zinc-500 text-[10px] uppercase font-bold block">Status</span>
+                  <span className="text-content-muted text-[11px] uppercase font-bold block">Status</span>
                   <span
                     className={`font-bold ${
-                      userPassData.enabled !== false ? "text-emerald-400" : "text-red-400"
+                      userPassData.enabled !== false ? "text-emerald-ink" : "text-danger-ink"
                     }`}
                   >
                     {userPassData.enabled !== false ? "Pass Enabled" : "Pass Disabled"}
@@ -274,8 +275,8 @@ export default function FreeDeliveryManager() {
                 </div>
 
                 <div>
-                  <span className="text-zinc-500 text-[10px] uppercase font-bold block">Uses Left</span>
-                  <span className="font-mono font-black text-amber-400 text-sm">
+                  <span className="text-content-muted text-[11px] uppercase font-bold block">Uses Left</span>
+                  <span className="font-mono font-semibold text-amber-ink text-sm">
                     {userPassData.usesLeft ?? 3} / 3
                   </span>
                 </div>
@@ -283,12 +284,12 @@ export default function FreeDeliveryManager() {
             </div>
 
             {/* Action Buttons */}
-            <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3 text-xs">
+            <div className="pt-3 border-t border-edge-2 flex items-center justify-between gap-3 text-xs">
               {userPassData.enabled !== false ? (
                 <button
                   onClick={() => handleToggleUserPass(false)}
                   disabled={updatingUser}
-                  className="flex-1 py-2.5 rounded-xl font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-all cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-lg font-bold bg-red-500/10 hover:bg-red-500/20 text-danger-ink border border-red-500/20 transition-all cursor-pointer disabled:opacity-50"
                 >
                   Disable Free Delivery for This User
                 </button>
@@ -296,7 +297,7 @@ export default function FreeDeliveryManager() {
                 <button
                   onClick={() => handleToggleUserPass(true)}
                   disabled={updatingUser}
-                  className="flex-1 py-2.5 rounded-xl font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 transition-all cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-lg font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-ink border border-emerald-500/20 transition-all cursor-pointer disabled:opacity-50"
                 >
                   Enable Free Delivery for This User
                 </button>
@@ -305,7 +306,7 @@ export default function FreeDeliveryManager() {
               <button
                 onClick={handleResetUserUses}
                 disabled={updatingUser}
-                className="py-2.5 px-4 rounded-xl font-extrabold bg-[#00bfff] hover:bg-[#00a8e6] text-black transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                className="py-2.5 px-4 rounded-lg font-semibold bg-sosika-cyan hover:brightness-95 text-on-accent transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
               >
                 <RefreshCw size={14} />
                 <span>Reset to 3 Uses</span>

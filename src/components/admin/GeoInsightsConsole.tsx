@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
+import { useOrdersInRange } from "./data/orders";
+import { DateRangePicker, PageHeader, StatTile, useDateRange } from "./ui";
 import {
   MapContainer,
   TileLayer,
@@ -13,16 +15,11 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   MapPin,
-  Store,
-  Navigation,
   TrendingUp,
-  Award,
-  Compass,
   Eye,
   Bike
 } from "lucide-react";
 
-type TimeframeOption = "7d" | "14d" | "30d" | "90d" | "180d" | "365d" | "all" | "custom";
 
 // Custom Leaflet Vendor Marker
 const createVendorIcon = (isOpen: boolean) =>
@@ -120,19 +117,9 @@ const MapRecenter = ({ center }: { center: [number, number] }) => {
 
 export default function GeoInsightsConsole() {
   const [vendors, setVendors] = useState<any[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // Timeframe Filter State
-  const [timeframe, setTimeframe] = useState<TimeframeOption>("30d");
-  const [customStartDate, setCustomStartDate] = useState<string>(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 30);
-    return d.toISOString().split("T")[0];
-  });
-  const [customEndDate, setCustomEndDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
-  });
+  const dr = useDateRange("30d");
+  // Bounded: at most the latest 500 orders in the range (was the whole collection, live).
+  const { orders, loading, capped } = useOrdersInRange(dr.range);
 
   // Layer Toggles
   const [showVendors, setShowVendors] = useState(true);
@@ -141,68 +128,13 @@ export default function GeoInsightsConsole() {
   const [orderStatusFilter, setOrderStatusFilter] = useState<"all" | "active" | "delivered">("all");
 
   useEffect(() => {
-    setLoading(true);
-
-    // 1. Fetch vendors
-    const vendorsUnsub = onSnapshot(collection(db, "vendors"), (snap) => {
-      const list: any[] = [];
-      snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-      setVendors(list);
-    });
-
-    // 2. Fetch live orders
-    const ordersUnsub = onSnapshot(collection(db, "orders"), (snap) => {
-      const list: any[] = [];
-      snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-      setOrders(list);
-      setLoading(false);
-    });
-
-    return () => {
-      vendorsUnsub();
-      ordersUnsub();
-    };
+    // Vendors change rarely: one read, not a live listener.
+    getDocs(collection(db, "vendors"))
+      .then((snap) => setVendors(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+      .catch((e) => console.warn("[geo] vendors failed:", e));
   }, []);
 
-  // Compute time boundary timestamp window
-  const getTimeWindow = (): { startMs: number; endMs: number } => {
-    const now = Date.now();
-    let startMs = 0;
-    let endMs = now;
-
-    if (timeframe === "custom") {
-      startMs = customStartDate ? new Date(`${customStartDate}T00:00:00`).getTime() : 0;
-      endMs = customEndDate ? new Date(`${customEndDate}T23:59:59`).getTime() : now;
-    } else if (timeframe === "7d") {
-      startMs = now - 7 * 24 * 60 * 60 * 1000;
-    } else if (timeframe === "14d") {
-      startMs = now - 14 * 24 * 60 * 60 * 1000;
-    } else if (timeframe === "30d") {
-      startMs = now - 30 * 24 * 60 * 60 * 1000;
-    } else if (timeframe === "90d") {
-      startMs = now - 90 * 24 * 60 * 60 * 1000;
-    } else if (timeframe === "180d") {
-      startMs = now - 180 * 24 * 60 * 60 * 1000;
-    } else if (timeframe === "365d") {
-      startMs = now - 365 * 24 * 60 * 60 * 1000;
-    } else {
-      startMs = 0;
-    }
-
-    return { startMs, endMs };
-  };
-
-  const { startMs, endMs } = getTimeWindow();
-
-  // Filter orders by timeframe
-  const filteredOrders = orders.filter((o) => {
-    if (o.status === "declined") return false;
-    if (!o.timestamp) return true;
-    const time = o.timestamp.seconds
-      ? o.timestamp.seconds * 1000
-      : new Date(o.timestamp).getTime();
-    return time >= startMs && time <= endMs;
-  });
+  const filteredOrders = orders.filter((o) => !["declined", "expired", "cancelled"].includes(o.status));
 
   // Extract Vendor Map Pins
   const vendorPins = vendors
@@ -238,7 +170,8 @@ export default function GeoInsightsConsole() {
   const orderPins: any[] = [];
   const deliveryCorridors: any[] = [];
 
-  filteredOrders.forEach((order, idx) => {
+  let unlocated = 0;
+  filteredOrders.forEach((order: any) => {
     // Filter by orderStatusFilter
     if (orderStatusFilter === "active" && (order.status === "delivered" || order.status === "declined")) return;
     if (orderStatusFilter === "delivered" && order.status !== "delivered") return;
@@ -254,20 +187,9 @@ export default function GeoInsightsConsole() {
       orderLat = order.locationCoords.lat;
       orderLng = order.locationCoords.lng;
     } else {
-      // Deterministic offset based on order id hash around vendor or default center
-      const vendorGeo = (order.vendor_id && vendorGeoLookup.get(order.vendor_id)) ||
-        (order.vendor_name && vendorGeoLookup.get(order.vendor_name.toLowerCase().trim())) ||
-        { lat: defaultCenter[0], lng: defaultCenter[1] };
-
-      // Hash string to create consistent offset between 0.003 and 0.015 degrees (~300m - 1.5km)
-      let hash = 0;
-      const str = order.id || `${idx}`;
-      for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
-      const angle = Math.abs(hash % 360) * (Math.PI / 180);
-      const dist = 0.003 + (Math.abs(hash % 100) / 100) * 0.012;
-
-      orderLat = vendorGeo.lat + dist * Math.cos(angle);
-      orderLng = vendorGeo.lng + dist * Math.sin(angle);
+      // No location recorded: counted as "unlocated", never drawn at a made-up spot.
+      unlocated++;
+      return;
     }
 
     if (orderLat !== null && orderLng !== null) {
@@ -275,7 +197,7 @@ export default function GeoInsightsConsole() {
         id: order.id,
         phone: order.phone,
         vendorName: order.vendor_name || "Sosika Kitchen",
-        address: order.displayLocation || "Campus Delivery Point",
+        address: order.displayLocation || "No address",
         status: order.status || "pending",
         totalAmount: order.totalAmount || 0,
         lat: orderLat,
@@ -283,9 +205,10 @@ export default function GeoInsightsConsole() {
       });
 
       // Find matching vendor origin for corridor line
-      const origin = (order.vendor_id && vendorGeoLookup.get(order.vendor_id)) ||
+      const vendorId = order.vendor_id || (Array.isArray(order.vendor_ids) ? order.vendor_ids[0] : null);
+      const origin = (vendorId && vendorGeoLookup.get(vendorId)) ||
         (order.vendor_name && vendorGeoLookup.get(order.vendor_name.toLowerCase().trim())) ||
-        (vendorPins.length > 0 ? vendorPins[0] : null);
+        null;
 
       if (origin) {
         deliveryCorridors.push({
@@ -303,7 +226,7 @@ export default function GeoInsightsConsole() {
   // Aggregate Hotspot Delivery Locations
   const hotspotMap = new Map<string, { address: string; count: number; volume: number }>();
   filteredOrders.forEach((o) => {
-    const addr = (o.displayLocation || "Campus Main Gate").trim();
+    const addr = (o.displayLocation || (o.deliveryOption === "pickup" ? "Pickup" : "No address")).trim();
     const current = hotspotMap.get(addr) || { address: addr, count: 0, volume: 0 };
     hotspotMap.set(addr, {
       address: addr,
@@ -314,172 +237,43 @@ export default function GeoInsightsConsole() {
 
   const sortedHotspots = Array.from(hotspotMap.values()).sort((a, b) => b.count - a.count);
 
-  // Compute average distance across sample vendors
-  let avgDistanceKm = 1.8;
-  if (vendorPins.length >= 2) {
-    avgDistanceKm = calculateHaversineDistance(
-      vendorPins[0].lat,
-      vendorPins[0].lng,
-      vendorPins[1].lat,
-      vendorPins[1].lng
-    );
-  }
+  // Average vendor -> customer distance over orders with both points known.
+  const distances = deliveryCorridors.map((c) => calculateHaversineDistance(c.positions[0][0], c.positions[0][1], c.positions[1][0], c.positions[1][1]));
+  const avgDistanceKm = distances.length ? Math.round((distances.reduce((a, b) => a + b, 0) / distances.length) * 10) / 10 : null;
 
   return (
     <div className="space-y-6 font-sans">
-      {/* Timeframe Filter Control Bar */}
-      <div className="bg-white/[0.02] border border-white/[0.08] rounded-3xl p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-              <Compass size={18} className="text-[#00bfff]" />
-              <span>Geospatial Intelligence & Delivery Map</span>
-            </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Live vendor map pins, order delivery destination points, and logistics flow corridors
-            </p>
-          </div>
+      <PageHeader
+        title="Map"
+        description="Vendors, delivery destinations and routes for orders in the range."
+        actions={<DateRangePicker {...dr} />}
+      />
 
-          {/* Timeframe Preset Pills */}
-          <div className="flex items-center gap-1 bg-white/[0.03] p-1.5 rounded-2xl border border-white/[0.08] overflow-x-auto max-w-full">
-            {[
-              { id: "7d", label: "7 Days" },
-              { id: "14d", label: "14 Days" },
-              { id: "30d", label: "30 Days" },
-              { id: "90d", label: "90 Days" },
-              { id: "180d", label: "180 Days" },
-              { id: "365d", label: "365 Days" },
-              { id: "all", label: "All Time" },
-              { id: "custom", label: "Custom Range" }
-            ].map((opt) => (
-              <button
-                key={opt.id}
-                onClick={() => setTimeframe(opt.id as TimeframeOption)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  timeframe === opt.id
-                    ? "bg-[#00bfff] text-black shadow-md shadow-[#00bfff]/20"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Custom Range Picker */}
-        {timeframe === "custom" && (
-          <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center gap-4 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-zinc-400 font-bold">Start Date:</span>
-              <input
-                type="date"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
-                className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-3 py-1.5 text-white outline-none focus:border-[#00bfff] font-mono"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-zinc-400 font-bold">End Date:</span>
-              <input
-                type="date"
-                value={customEndDate}
-                onChange={(e) => setCustomEndDate(e.target.value)}
-                className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-3 py-1.5 text-white outline-none focus:border-[#00bfff] font-mono"
-              />
-            </div>
-
-            <span className="text-emerald-400 font-mono text-[11px] font-bold">
-              Spatial Filter Window Applied
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Geospatial KPI Summary Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Active Vendor Spots */}
-        <div className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-              Merchant Spots
-            </span>
-            <Store size={16} className="text-purple-400" />
-          </div>
-          <div className="text-xl font-black text-white font-mono">
-            {vendorPins.length} Locations
-          </div>
-          <span className="text-[10px] text-zinc-500 block">
-            {vendorPins.filter((v) => v.isOpen).length} online & open
-          </span>
-        </div>
-
-        {/* Analyzed Orders */}
-        <div className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-              Order Pins Rendered
-            </span>
-            <Navigation size={16} className="text-[#00bfff]" />
-          </div>
-          <div className="text-xl font-black text-[#00bfff] font-mono">
-            {orderPins.length} Order Pins
-          </div>
-          <span className="text-[10px] text-zinc-500 block">In selected window</span>
-        </div>
-
-        {/* Unique Delivery Hotspots */}
-        <div className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-              Delivery Hotspots
-            </span>
-            <MapPin size={16} className="text-emerald-400" />
-          </div>
-          <div className="text-xl font-black text-emerald-400 font-mono">
-            {sortedHotspots.length} Zones
-          </div>
-          <span className="text-[10px] text-zinc-500 block">
-            Avg Radius: {avgDistanceKm} km
-          </span>
-        </div>
-
-        {/* Top Destination Area */}
-        <div className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-              #1 Demand Hotspot
-            </span>
-            <Award size={16} className="text-amber-400" />
-          </div>
-          <div className="text-sm font-extrabold text-amber-400 truncate">
-            {sortedHotspots[0]?.address || "N/A"}
-          </div>
-          <span className="text-[10px] text-zinc-500 block">
-            {sortedHotspots[0]?.count || 0} orders fulfilled
-          </span>
-        </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatTile label="Vendors on the map" value={vendorPins.length} hint={`${vendorPins.filter((v) => v.isOpen).length} open now`} />
+        <StatTile label="Orders with a location" value={orderPins.length} hint={`${unlocated} without a location${capped ? " · latest 500" : ""}`} />
+        <StatTile label="Delivery areas" value={sortedHotspots.length} hint={avgDistanceKm !== null ? `avg ${avgDistanceKm} km from vendor` : "no routes yet"} />
+        <StatTile label="Busiest area" value={<span className="text-base">{sortedHotspots[0]?.address || "—"}</span>} hint={`${sortedHotspots[0]?.count || 0} orders`} />
       </div>
 
       {/* Main Interactive Map & Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Leaflet Map Container */}
-        <div className="lg:col-span-2 bg-white/[0.02] border border-white/[0.08] rounded-3xl p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-white/[0.06]">
+        <div className="lg:col-span-2 bg-surface-1 border border-edge-2 rounded-xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-edge-2">
             <div className="flex items-center gap-2">
-              <MapPin size={18} className="text-[#00bfff]" />
-              <h3 className="text-sm font-extrabold text-white">Live Spatial Map</h3>
+              <MapPin size={18} className="text-accent-ink" />
+              <h3 className="text-sm font-semibold text-content">Live Spatial Map</h3>
             </div>
 
             {/* Map Layer Toggle Buttons */}
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <button
                 onClick={() => setShowVendors(!showVendors)}
-                className={`px-2.5 py-1 rounded-xl font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded-lg font-bold border transition-all cursor-pointer flex items-center gap-1 ${
                   showVendors
-                    ? "bg-purple-500/20 text-purple-300 border-purple-500/30"
-                    : "bg-white/[0.03] text-zinc-500 border-white/[0.06]"
+                    ? "bg-violet-600/20 text-violet-ink border-violet-500/30"
+                    : "bg-surface-1 text-content-muted border-edge-2"
                 }`}
               >
                 <Eye size={12} />
@@ -488,10 +282,10 @@ export default function GeoInsightsConsole() {
 
               <button
                 onClick={() => setShowOrders(!showOrders)}
-                className={`px-2.5 py-1 rounded-xl font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded-lg font-bold border transition-all cursor-pointer flex items-center gap-1 ${
                   showOrders
-                    ? "bg-[#00bfff]/20 text-[#00bfff] border-[#00bfff]/30"
-                    : "bg-white/[0.03] text-zinc-500 border-white/[0.06]"
+                    ? "bg-sosika-cyan/20 text-accent-ink border-sosika-cyan/30"
+                    : "bg-surface-1 text-content-muted border-edge-2"
                 }`}
               >
                 <Eye size={12} />
@@ -500,10 +294,10 @@ export default function GeoInsightsConsole() {
 
               <button
                 onClick={() => setShowCorridors(!showCorridors)}
-                className={`px-2.5 py-1 rounded-xl font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded-lg font-bold border transition-all cursor-pointer flex items-center gap-1 ${
                   showCorridors
-                    ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
-                    : "bg-white/[0.03] text-zinc-500 border-white/[0.06]"
+                    ? "bg-amber-500/20 text-amber-ink border-amber-500/30"
+                    : "bg-surface-1 text-content-muted border-edge-2"
                 }`}
               >
                 <Bike size={12} />
@@ -514,7 +308,7 @@ export default function GeoInsightsConsole() {
               <select
                 value={orderStatusFilter}
                 onChange={(e) => setOrderStatusFilter(e.target.value as any)}
-                className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-2 py-1 text-zinc-300 text-xs outline-none focus:border-[#00bfff]"
+                className="bg-surface-2 border border-edge-2 rounded-lg px-2 py-1 text-content-secondary text-xs outline-none focus:border-sosika-cyan"
               >
                 <option value="all">All Orders</option>
                 <option value="active">Active Only</option>
@@ -524,9 +318,9 @@ export default function GeoInsightsConsole() {
           </div>
 
           {/* Map Layer Box */}
-          <div className="h-[440px] w-full rounded-2xl overflow-hidden border border-white/[0.1] relative z-10">
+          <div className="h-[440px] w-full rounded-xl overflow-hidden border border-edge-3 relative z-10">
             {loading ? (
-              <div className="h-full flex items-center justify-center text-zinc-500 text-xs font-mono">
+              <div className="h-full flex items-center justify-center text-content-muted text-xs font-mono">
                 Loading spatial map layers...
               </div>
             ) : (
@@ -553,13 +347,13 @@ export default function GeoInsightsConsole() {
                     >
                       <Popup className="font-sans text-xs">
                         <div className="p-1 space-y-1">
-                          <strong className="text-sm font-black block text-purple-600">
+                          <strong className="text-sm font-semibold block text-purple-600">
                             {v.name}
                           </strong>
-                          <p className="text-zinc-600">Owner: {v.owner || "N/A"}</p>
+                          <p className="text-content-faint">Owner: {v.owner || "N/A"}</p>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              v.isOpen ? "bg-emerald-100 text-emerald-700" : "bg-zinc-200 text-zinc-700"
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                              v.isOpen ? "bg-emerald-100 text-emerald-700" : "bg-zinc-200 text-content-faint"
                             }`}
                           >
                             {v.isOpen ? "Open Online" : "Offline"}
@@ -579,17 +373,17 @@ export default function GeoInsightsConsole() {
                     >
                       <Popup className="font-sans text-xs">
                         <div className="p-1 space-y-1">
-                          <span className="font-mono font-bold text-xs text-[#00bfff] block">
+                          <span className="font-mono font-bold text-xs text-accent-ink block">
                             #{o.id.slice(-6)}
                           </span>
-                          <strong className="text-sm font-black text-zinc-900 block">
+                          <strong className="text-sm font-semibold text-zinc-900 block">
                             {o.address}
                           </strong>
-                          <p className="text-zinc-600 font-mono">Phone: {o.phone}</p>
-                          <p className="text-zinc-600">Merchant: {o.vendorName}</p>
+                          <p className="text-content-faint font-mono">Phone: {o.phone}</p>
+                          <p className="text-content-faint">Merchant: {o.vendorName}</p>
                           <div className="flex items-center justify-between pt-1 border-t border-zinc-200 text-[11px]">
                             <span className="font-bold capitalize text-zinc-800">{o.status}</span>
-                            <span className="font-mono font-extrabold text-emerald-600">
+                            <span className="font-mono font-semibold text-emerald-600">
                               {o.totalAmount.toLocaleString()} TZS
                             </span>
                           </div>
@@ -618,41 +412,41 @@ export default function GeoInsightsConsole() {
         </div>
 
         {/* Top Hotspot Destinations Table */}
-        <div className="bg-white/[0.02] border border-white/[0.08] rounded-3xl p-6 space-y-4">
-          <div className="pb-3 border-b border-white/[0.06]">
-            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-              <TrendingUp size={16} className="text-emerald-400" />
+        <div className="bg-surface-1 border border-edge-2 rounded-xl p-6 space-y-4">
+          <div className="pb-3 border-b border-edge-2">
+            <h3 className="text-sm font-semibold text-content flex items-center gap-2">
+              <TrendingUp size={16} className="text-emerald-ink" />
               <span>Top Delivery Hotspots</span>
             </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-content-tertiary mt-0.5">
               Ranked destination points by volume & revenue
             </p>
           </div>
 
           <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
             {sortedHotspots.length === 0 ? (
-              <p className="text-xs text-zinc-500 text-center py-6">No order location data recorded.</p>
+              <p className="text-xs text-content-muted text-center py-6">No order location data recorded.</p>
             ) : (
               sortedHotspots.map((spot, idx) => (
                 <div
                   key={idx}
-                  className="bg-white/[0.02] border border-white/[0.04] p-3 rounded-2xl flex items-center justify-between text-xs"
+                  className="bg-surface-1 border border-edge-1 p-3 rounded-xl flex items-center justify-between text-xs"
                 >
                   <div className="min-w-0 flex-1 pr-2">
                     <div className="flex items-center gap-2">
-                      <span className="w-5 h-5 rounded-full bg-[#00bfff]/10 text-[#00bfff] font-mono font-bold text-[10px] flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded-full bg-sosika-cyan/10 text-accent-ink font-mono font-bold text-[11px] flex items-center justify-center shrink-0">
                         #{idx + 1}
                       </span>
-                      <span className="font-bold text-white truncate block">
+                      <span className="font-bold text-content truncate block">
                         {spot.address}
                       </span>
                     </div>
-                    <span className="text-zinc-500 text-[10px] block mt-0.5 pl-7">
+                    <span className="text-content-muted text-[11px] block mt-0.5 pl-7">
                       {spot.count} order{spot.count > 1 ? "s" : ""} fulfilled
                     </span>
                   </div>
 
-                  <span className="font-mono font-extrabold text-emerald-400 shrink-0">
+                  <span className="font-mono font-semibold text-emerald-ink shrink-0">
                     {spot.volume.toLocaleString()} TZS
                   </span>
                 </div>

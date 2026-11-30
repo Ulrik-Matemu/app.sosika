@@ -16,7 +16,15 @@ import { failedPrecondition, invalidArgument, permissionDenied } from "./errors"
 
 type Doc = Record<string, unknown>;
 
-export type OrderStatus = "pending" | "preparing" | "ready_for_pickup" | "declined" | "expired" | "cancelled";
+export type OrderStatus =
+  | "pending"
+  | "preparing"
+  | "ready_for_pickup"
+  | "out_for_delivery"
+  | "delivered"
+  | "declined"
+  | "expired"
+  | "cancelled";
 
 export type Actor =
   | { kind: "vendor"; uid: string }
@@ -37,6 +45,17 @@ export const TRANSITIONS: Record<string, Partial<Record<OrderStatus, ActorKind[]
   preparing: {
     ready_for_pickup: ["vendor", "vendor_link", "admin"],
     declined: ["vendor", "admin"],
+    cancelled: ["admin"],
+  },
+  // Delivery steps are admin-only until riders launch (Track C adds `rider`).
+  ready_for_pickup: {
+    out_for_delivery: ["admin"],
+    delivered: ["admin"],
+    cancelled: ["admin"],
+  },
+  out_for_delivery: {
+    delivered: ["admin"],
+    cancelled: ["admin"],
   },
 };
 
@@ -104,6 +123,12 @@ export function transitionFields(to: OrderStatus, actor: Actor, input: Transitio
     }
     case "ready_for_pickup":
       fields.readyAt = now;
+      break;
+    case "out_for_delivery":
+      fields.outForDeliveryAt = now;
+      break;
+    case "delivered":
+      fields.deliveredAt = now;
       break;
     case "expired":
       fields.expiredAt = now;

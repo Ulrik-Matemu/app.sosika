@@ -1,3 +1,4 @@
+import { notify } from "./ui";
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { adminCreditWallet as adminCreditWalletApi } from "../../services/workerApi";
@@ -98,14 +99,14 @@ export default function WalletConsole() {
   const handleExecuteCredit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!creditPhone || !creditAmount) {
-      alert("Please fill customer phone number and top-up amount.");
+      notify.error("Please fill customer phone number and top-up amount.");
       return;
     }
 
     const formatted = normalizePhone(creditPhone);
     const amountNum = parseFloat(creditAmount);
     if (isNaN(amountNum) || amountNum <= 0) {
-      alert("Invalid top-up amount.");
+      notify.error("Invalid top-up amount.");
       return;
     }
 
@@ -124,7 +125,7 @@ export default function WalletConsole() {
       });
 
       const newBal = result.balance;
-      alert(`Success! Credited TZS ${amountNum.toLocaleString()} to ${formatted}. New balance: TZS ${newBal.toLocaleString()}`);
+      notify.success(`Success! Credited TZS ${amountNum.toLocaleString()} to ${formatted}. New balance: TZS ${newBal.toLocaleString()}`);
 
       setCreditPhone("");
       setCreditAmount("");
@@ -136,7 +137,7 @@ export default function WalletConsole() {
       }
     } catch (err: any) {
       console.error("Admin wallet credit error:", err);
-      alert(err?.message || "Failed to credit wallet.");
+      notify.error("Failed to credit wallet.", err);
     } finally {
       setSubmitting(false);
     }
@@ -145,13 +146,13 @@ export default function WalletConsole() {
   return (
     <div className="space-y-6 font-sans">
       {/* Search Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/[0.02] border border-white/[0.08] rounded-3xl p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-1 border border-edge-2 rounded-xl p-5">
         <div>
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            <Wallet size={20} className="text-amber-400" />
+          <h2 className="text-lg font-semibold text-content flex items-center gap-2">
+            <Wallet size={20} className="text-amber-ink" />
             <span>Sosika Cash Wallet Console</span>
           </h2>
-          <p className="text-xs text-zinc-400 mt-0.5">
+          <p className="text-xs text-content-tertiary mt-0.5">
             Customer balance lookup, manual Lipa Namba crediting, and transaction audit ledger
           </p>
         </div>
@@ -159,19 +160,19 @@ export default function WalletConsole() {
         {/* Phone Lookup Form */}
         <form onSubmit={handleSearchWallet} className="flex items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:w-64">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-content-muted" />
             <input
               type="tel"
               placeholder="Lookup Phone (e.g. 0760...)"
               value={searchPhone}
               onChange={(e) => setSearchPhone(e.target.value)}
-              className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00bfff]/50 transition-all font-mono"
+              className="w-full bg-surface-2 border border-edge-2 rounded-lg py-2 pl-9 pr-3 text-xs text-content placeholder:text-content-faint outline-none focus:border-sosika-cyan/50 transition-all font-mono"
             />
           </div>
           <button
             type="submit"
             disabled={loadingSearch || !searchPhone}
-            className="bg-[#00bfff] hover:bg-[#00a8e6] text-black font-extrabold px-3.5 py-2 rounded-xl text-xs transition-all cursor-pointer disabled:opacity-50"
+            className="bg-sosika-cyan hover:brightness-95 text-on-accent font-semibold px-3.5 py-2 rounded-lg text-xs transition-all cursor-pointer disabled:opacity-50"
           >
             {loadingSearch ? "Searching..." : "Lookup"}
           </button>
@@ -180,45 +181,45 @@ export default function WalletConsole() {
 
       {/* Searched Customer Result Panel */}
       {searchedWallet && (
-        <div className="bg-white/[0.02] border border-amber-500/30 rounded-3xl p-6 space-y-4 relative overflow-hidden">
-          <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
+        <div className="bg-surface-1 border border-amber-500/30 rounded-xl p-6 space-y-4 relative overflow-hidden">
+          <div className="flex items-center justify-between pb-3 border-b border-edge-2">
             <div className="flex items-center gap-2">
-              <UserCheck size={18} className="text-amber-400" />
-              <h3 className="font-extrabold text-sm text-white">
-                Customer Wallet Account: <span className="font-mono text-[#00bfff]">{searchedWallet.phone}</span>
+              <UserCheck size={18} className="text-amber-ink" />
+              <h3 className="font-semibold text-sm text-content">
+                Customer Wallet Account: <span className="font-mono text-accent-ink">{searchedWallet.phone}</span>
               </h3>
             </div>
-            <span className="text-xs font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-3 py-1 rounded-full">
+            <span className="text-xs font-mono font-bold bg-amber-500/10 text-amber-ink border border-amber-500/20 px-3 py-1 rounded-full">
               Balance: {(searchedWallet.balance || 0).toLocaleString()} TZS
             </span>
           </div>
 
           {/* Searched Wallet Transaction History */}
           <div className="space-y-2">
-            <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider block">
               Account Transaction Ledger ({searchedTx.length})
             </span>
 
             {searchedTx.length === 0 ? (
-              <p className="text-xs text-zinc-500 font-mono py-2">No transactions recorded for this wallet.</p>
+              <p className="text-xs text-content-muted font-mono py-2">No transactions recorded for this wallet.</p>
             ) : (
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                 {searchedTx.map((tx) => (
                   <div
                     key={tx.id}
-                    className="flex items-center justify-between bg-white/[0.02] border border-white/[0.04] p-3 rounded-xl text-xs"
+                    className="flex items-center justify-between bg-surface-1 border border-edge-1 p-3 rounded-lg text-xs"
                   >
                     <div>
-                      <span className="font-bold text-white block">{tx.description || tx.type}</span>
-                      <span className="text-zinc-500 text-[10px] font-mono">
+                      <span className="font-bold text-content block">{tx.description || tx.type}</span>
+                      <span className="text-content-muted text-[11px] font-mono">
                         {tx.timestamp?.seconds
                           ? new Date(tx.timestamp.seconds * 1000).toLocaleString()
                           : "Recently"}
                       </span>
                     </div>
                     <span
-                      className={`font-mono font-extrabold ${
-                        tx.amount > 0 ? "text-emerald-400" : "text-red-400"
+                      className={`font-mono font-semibold ${
+                        tx.amount > 0 ? "text-emerald-ink" : "text-danger-ink"
                       }`}
                     >
                       {tx.amount > 0 ? `+${tx.amount.toLocaleString()}` : tx.amount.toLocaleString()} TZS
@@ -234,72 +235,72 @@ export default function WalletConsole() {
       {/* Main Form & Global Ledger Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Manual Wallet Credit Form */}
-        <div className="bg-white/[0.02] border border-white/[0.08] rounded-3xl p-6 space-y-4">
-          <div className="pb-3 border-b border-white/[0.06]">
-            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-              <PlusCircle size={16} className="text-[#00bfff]" />
+        <div className="bg-surface-1 border border-edge-2 rounded-xl p-6 space-y-4">
+          <div className="pb-3 border-b border-edge-2">
+            <h3 className="text-sm font-semibold text-content flex items-center gap-2">
+              <PlusCircle size={16} className="text-accent-ink" />
               <span>Credit Customer Wallet (Lipa Namba / Manual)</span>
             </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-content-tertiary mt-0.5">
               Directly credit a customer's Sosika Cash balance after receiving Lipa Namba payment
             </p>
           </div>
 
           <form onSubmit={handleExecuteCredit} className="space-y-3.5 text-xs">
             <div>
-              <label className="text-zinc-300 font-bold block mb-1">Customer Phone Number</label>
+              <label className="text-content-secondary font-bold block mb-1">Customer Phone Number</label>
               <input
                 type="tel"
                 required
                 placeholder="e.g. 0760... or +255760..."
                 value={creditPhone}
                 onChange={(e) => setCreditPhone(e.target.value)}
-                className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff] font-mono"
+                className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan font-mono"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Amount (TZS)</label>
+                <label className="text-content-secondary font-bold block mb-1">Amount (TZS)</label>
                 <input
                   type="number"
                   required
                   placeholder="e.g. 5000"
                   value={creditAmount}
                   onChange={(e) => setCreditAmount(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan font-mono"
                 />
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Entry Type</label>
+                <label className="text-content-secondary font-bold block mb-1">Entry Type</label>
                 <select
                   value={creditType}
                   onChange={(e) => setCreditType(e.target.value as any)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                 >
-                  <option value="manual_topup" className="bg-zinc-900">Manual Lipa Top-Up</option>
-                  <option value="refund" className="bg-zinc-900">Order Refund</option>
-                  <option value="admin_adjustment" className="bg-zinc-900">Admin Adjustment</option>
+                  <option value="manual_topup" className="bg-elevated">Manual Lipa Top-Up</option>
+                  <option value="refund" className="bg-elevated">Order Refund</option>
+                  <option value="admin_adjustment" className="bg-elevated">Admin Adjustment</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="text-zinc-300 font-bold block mb-1">Note / Description</label>
+              <label className="text-content-secondary font-bold block mb-1">Note / Description</label>
               <input
                 type="text"
                 placeholder="e.g. Top-up via Lipa Namba 353438054"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting || !creditPhone || !creditAmount}
-              className="w-full bg-[#00bfff] hover:bg-[#00a8e6] text-black font-extrabold py-3 rounded-xl transition-all cursor-pointer shadow-lg shadow-[#00bfff]/20 disabled:opacity-40"
+              className="w-full bg-sosika-cyan hover:brightness-95 text-on-accent font-semibold py-3 rounded-lg transition-all cursor-pointer disabled:opacity-40"
             >
               {submitting ? "Crediting Balance..." : "Credit Customer Wallet Balance"}
             </button>
@@ -307,15 +308,15 @@ export default function WalletConsole() {
         </div>
 
         {/* Global Recent Transactions Audit Log */}
-        <div className="bg-white/[0.02] border border-white/[0.08] rounded-3xl p-6 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-              <Clock size={16} className="text-emerald-400" />
+        <div className="bg-surface-1 border border-edge-2 rounded-xl p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-edge-2">
+            <h3 className="text-sm font-semibold text-content flex items-center gap-2">
+              <Clock size={16} className="text-emerald-ink" />
               <span>Platform Wallet Ledger</span>
             </h3>
             <button
               onClick={fetchRecentTransactions}
-              className="text-xs text-zinc-400 hover:text-white flex items-center gap-1 font-bold"
+              className="text-xs text-content-tertiary hover:text-content flex items-center gap-1 font-bold"
             >
               <RefreshCw size={12} />
               <span>Refresh</span>
@@ -324,35 +325,35 @@ export default function WalletConsole() {
 
           <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
             {loadingRecent ? (
-              <p className="text-xs text-zinc-500 text-center py-6">Loading transaction ledger...</p>
+              <p className="text-xs text-content-muted text-center py-6">Loading transaction ledger...</p>
             ) : recentTx.length === 0 ? (
-              <p className="text-xs text-zinc-500 text-center py-6">No recent wallet transactions.</p>
+              <p className="text-xs text-content-muted text-center py-6">No recent wallet transactions.</p>
             ) : (
               recentTx.map((tx) => (
                 <div
                   key={tx.id}
-                  className="flex items-center justify-between bg-white/[0.02] border border-white/[0.04] p-3 rounded-2xl text-xs"
+                  className="flex items-center justify-between bg-surface-1 border border-edge-1 p-3 rounded-xl text-xs"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[#00bfff] font-bold">{tx.phone}</span>
-                      <span className="text-[10px] uppercase font-bold text-zinc-500 bg-white/[0.04] px-1.5 py-0.5 rounded">
+                      <span className="font-mono text-accent-ink font-bold">{tx.phone}</span>
+                      <span className="text-[11px] uppercase font-bold text-content-muted bg-surface-2 px-1.5 py-0.5 rounded">
                         {tx.type}
                       </span>
                     </div>
-                    <span className="text-zinc-400 text-[11px] block mt-0.5">
+                    <span className="text-content-tertiary text-[11px] block mt-0.5">
                       {tx.description}
                     </span>
                   </div>
                   <div className="text-right">
                     <span
-                      className={`font-mono font-black ${
-                        tx.amount > 0 ? "text-emerald-400" : "text-red-400"
+                      className={`font-mono font-semibold ${
+                        tx.amount > 0 ? "text-emerald-ink" : "text-danger-ink"
                       }`}
                     >
                       {tx.amount > 0 ? `+${tx.amount.toLocaleString()}` : tx.amount.toLocaleString()} TZS
                     </span>
-                    <span className="text-zinc-600 text-[9px] block font-mono">
+                    <span className="text-content-faint text-[11px] block font-mono">
                       {tx.timestamp?.seconds
                         ? new Date(tx.timestamp.seconds * 1000).toLocaleTimeString()
                         : "Recently"}

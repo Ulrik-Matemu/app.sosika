@@ -1,3 +1,4 @@
+import { notify } from "./ui";
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import {
@@ -63,17 +64,15 @@ export default function PhotoModerationConsole() {
       // so surface that distinctly rather than a generic success toast.
       try {
         await notifyPhotoApproved(sub.id);
-        alert("Approved! The customer's wallet has been credited.");
+        notify.success("Approved! The customer's wallet has been credited.");
       } catch (creditErr) {
         console.error("Wallet credit RPC failed after approval:", creditErr);
-        alert(
-          "Photo approved, but crediting the wallet failed right now. It will be healed automatically by the nightly reconciliation job within 24 hours."
-        );
+        notify.info("Approved, but the wallet credit failed", "The nightly reconciliation job will credit it within 24 hours.");
       }
       fetchSubmissions();
     } catch (err) {
       console.error("Approval error:", err);
-      alert("Failed to approve photo submission.");
+      notify.error("Failed to approve photo submission.");
     } finally {
       setProcessingId(null);
     }
@@ -86,7 +85,7 @@ export default function PhotoModerationConsole() {
       fetchSubmissions();
     } catch (err) {
       console.error("Rejection error:", err);
-      alert("Failed to reject submission.");
+      notify.error("Failed to reject submission.");
     } finally {
       setProcessingId(null);
     }
@@ -98,20 +97,20 @@ export default function PhotoModerationConsole() {
   return (
     <div className="space-y-6 font-sans">
       {/* Header Bar */}
-      <div className="flex items-center justify-between bg-white/[0.02] border border-white/[0.08] rounded-3xl p-5">
+      <div className="flex items-center justify-between bg-surface-1 border border-edge-2 rounded-xl p-5">
         <div>
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            <Camera size={20} className="text-[#00bfff]" />
+          <h2 className="text-lg font-semibold text-content flex items-center gap-2">
+            <Camera size={20} className="text-accent-ink" />
             <span>Food Photo Rewards Moderation</span>
           </h2>
-          <p className="text-xs text-zinc-400 mt-0.5">
+          <p className="text-xs text-content-tertiary mt-0.5">
             Approve customer meal photos to credit TZS 1,000 Sosika Cash and update official menu images
           </p>
         </div>
 
         <button
           onClick={fetchSubmissions}
-          className="flex items-center gap-1.5 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs px-3.5 py-2 rounded-xl text-zinc-300 transition-all cursor-pointer font-bold"
+          className="flex items-center gap-1.5 bg-surface-2 hover:bg-surface-3 border border-edge-2 text-xs px-3.5 py-2 rounded-lg text-content-secondary transition-all cursor-pointer font-bold"
         >
           <RefreshCw size={14} />
           <span>Refresh Submissions</span>
@@ -120,23 +119,23 @@ export default function PhotoModerationConsole() {
 
       {/* Pending Submissions Grid */}
       {loading ? (
-        <div className="p-12 text-center text-zinc-400 space-y-3">
-          <RefreshCw size={24} className="animate-spin text-[#00bfff] mx-auto" />
+        <div className="p-12 text-center text-content-tertiary space-y-3">
+          <RefreshCw size={24} className="animate-spin text-accent-ink mx-auto" />
           <p className="text-xs font-mono">Loading pending photo submissions...</p>
         </div>
       ) : pendingSubmissions.length === 0 ? (
-        <div className="bg-white/[0.02] border border-white/[0.06] p-12 rounded-3xl text-center space-y-2">
-          <ShieldCheck size={32} className="text-emerald-400 mx-auto" />
-          <h3 className="text-sm font-bold text-white">All Clear!</h3>
-          <p className="text-xs text-zinc-400 max-w-xs mx-auto">
+        <div className="bg-surface-1 border border-edge-2 p-12 rounded-xl text-center space-y-2">
+          <ShieldCheck size={32} className="text-emerald-ink mx-auto" />
+          <h3 className="text-sm font-bold text-content">All Clear!</h3>
+          <p className="text-xs text-content-tertiary max-w-xs mx-auto">
             No pending food photo submissions waiting for moderation.
           </p>
         </div>
       ) : (
         <div className="space-y-4">
-          <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
+          <h3 className="text-xs font-bold text-content-tertiary uppercase tracking-wider flex items-center gap-2">
             <span>Pending Submissions</span>
-            <span className="bg-[#00bfff]/20 text-[#00bfff] text-[10px] px-2 py-0.5 rounded-full font-mono font-bold">
+            <span className="bg-sosika-cyan/20 text-accent-ink text-[11px] px-2 py-0.5 rounded-full font-mono font-bold">
               {pendingSubmissions.length}
             </span>
           </h3>
@@ -145,41 +144,41 @@ export default function PhotoModerationConsole() {
             {pendingSubmissions.map((sub) => (
               <div
                 key={sub.id}
-                className="bg-white/[0.02] border border-white/[0.08] hover:border-white/[0.12] rounded-3xl p-5 space-y-4 transition-all"
+                className="bg-surface-1 border border-edge-2 hover:border-edge-3 rounded-xl p-5 space-y-4 transition-all"
               >
                 <div className="flex gap-4">
                   <a href={sub.imageUrl} target="_blank" rel="noreferrer" className="shrink-0 relative group">
                     <img
                       src={sub.imageUrl}
                       alt={sub.menuItemName}
-                      className="w-24 h-24 object-cover rounded-2xl border border-white/[0.1] group-hover:opacity-80 transition-opacity"
+                      className="w-24 h-24 object-cover rounded-xl border border-edge-3 group-hover:opacity-80 transition-opacity"
                     />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center rounded-2xl transition-opacity">
-                      <ExternalLink size={16} className="text-white" />
+                    <div className="absolute inset-0 bg-surface-2 opacity-0 group-hover:opacity-100 flex items-center justify-center rounded-xl transition-opacity">
+                      <ExternalLink size={16} className="text-content" />
                     </div>
                   </a>
 
                   <div className="space-y-1 text-xs min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-ink block">
                       Reward: TZS 1,000
                     </span>
-                    <h4 className="font-extrabold text-sm text-white truncate">{sub.menuItemName}</h4>
-                    <p className="text-zinc-400">
-                      Vendor: <strong className="text-zinc-200">{sub.vendorName}</strong>
+                    <h4 className="font-semibold text-sm text-content truncate">{sub.menuItemName}</h4>
+                    <p className="text-content-tertiary">
+                      Vendor: <strong className="text-content-secondary">{sub.vendorName}</strong>
                     </p>
-                    <p className="text-zinc-400">
-                      Customer Phone: <span className="font-mono text-[#00bfff] font-bold">{sub.phone}</span>
+                    <p className="text-content-tertiary">
+                      Customer Phone: <span className="font-mono text-accent-ink font-bold">{sub.phone}</span>
                     </p>
-                    <p className="text-zinc-500 font-mono text-[10px]">Order #{sub.orderId?.slice(-6)}</p>
+                    <p className="text-content-muted font-mono text-[11px]">Order #{sub.orderId?.slice(-6)}</p>
                   </div>
                 </div>
 
                 {/* Moderation Actions */}
-                <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+                <div className="pt-3 border-t border-edge-2 flex items-center justify-between gap-2 text-xs">
                   <button
                     onClick={() => handleApprove(sub, true)}
                     disabled={processingId === sub.id}
-                    className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold py-2.5 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/15 disabled:opacity-40"
+                    className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-on-accent font-semibold py-2.5 rounded-lg transition-all cursor-pointer disabled:opacity-40"
                   >
                     Approve + Set Photo (+1,000)
                   </button>
@@ -187,7 +186,7 @@ export default function PhotoModerationConsole() {
                   <button
                     onClick={() => handleApprove(sub, false)}
                     disabled={processingId === sub.id}
-                    className="flex-1 bg-[#00bfff] hover:bg-[#00a8e6] text-black font-extrabold py-2.5 rounded-xl transition-all cursor-pointer shadow-lg shadow-[#00bfff]/15 disabled:opacity-40"
+                    className="flex-1 bg-sosika-cyan hover:brightness-95 text-on-accent font-semibold py-2.5 rounded-lg transition-all cursor-pointer disabled:opacity-40"
                   >
                     Approve Only (+1,000)
                   </button>
@@ -195,7 +194,7 @@ export default function PhotoModerationConsole() {
                   <button
                     onClick={() => handleReject(sub.id)}
                     disabled={processingId === sub.id}
-                    className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 font-bold px-3 py-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-40"
+                    className="bg-red-500/10 hover:bg-red-500/20 text-danger-ink border border-red-500/20 font-bold px-3 py-2.5 rounded-lg transition-all cursor-pointer disabled:opacity-40"
                   >
                     Reject
                   </button>
@@ -208,8 +207,8 @@ export default function PhotoModerationConsole() {
 
       {/* Past Moderated History */}
       {pastSubmissions.length > 0 && (
-        <div className="pt-6 border-t border-white/[0.06] space-y-3">
-          <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
+        <div className="pt-6 border-t border-edge-2 space-y-3">
+          <h3 className="text-xs font-bold text-content-tertiary uppercase tracking-wider">
             Past Moderation History ({pastSubmissions.length})
           </h3>
 
@@ -217,27 +216,27 @@ export default function PhotoModerationConsole() {
             {pastSubmissions.slice(0, 10).map((sub) => (
               <div
                 key={sub.id}
-                className="flex items-center justify-between bg-white/[0.02] border border-white/[0.04] p-3 rounded-2xl text-xs"
+                className="flex items-center justify-between bg-surface-1 border border-edge-1 p-3 rounded-xl text-xs"
               >
                 <div className="flex items-center gap-3">
                   <img
                     src={sub.imageUrl}
                     alt={sub.menuItemName}
-                    className="w-10 h-10 rounded-xl object-cover border border-white/[0.08]"
+                    className="w-10 h-10 rounded-lg object-cover border border-edge-2"
                   />
                   <div>
-                    <span className="font-extrabold text-white block">{sub.menuItemName}</span>
-                    <span className="text-zinc-500 text-[11px]">
+                    <span className="font-semibold text-content block">{sub.menuItemName}</span>
+                    <span className="text-content-muted text-[11px]">
                       {sub.phone} • {sub.vendorName}
                     </span>
                   </div>
                 </div>
 
                 <span
-                  className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase border ${
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold uppercase border ${
                     sub.status === "approved"
-                      ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                      : "bg-red-500/10 text-red-400 border-red-500/20"
+                      ? "bg-emerald-500/10 text-emerald-ink border-emerald-500/20"
+                      : "bg-red-500/10 text-danger-ink border-red-500/20"
                   }`}
                 >
                   {sub.status}

@@ -1,3 +1,4 @@
+import { uploadToCloudinary } from "../../services/cloudinary";
 import React, { useState } from "react";
 import { db } from "../../firebase";
 import { doc, updateDoc } from "firebase/firestore";
@@ -64,23 +65,9 @@ export default function EditVendorModal({
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const CLOUDINARY_UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
-  const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
 
-  const uploadImage = async (file: File): Promise<string> => {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
-      method: "POST",
-      body: formData,
-    });
-
-    if (!res.ok) throw new Error("Cloudinary image upload failed");
-    const data = await res.json();
-    return data.secure_url;
-  };
+  // Shared uploader (services/cloudinary.ts).
+  const uploadImage = uploadToCloudinary;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,46 +143,46 @@ export default function EditVendorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-[#0f0f12] border border-white/[0.1] w-full max-w-2xl rounded-3xl p-6 space-y-5 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-md flex items-center justify-center p-4">
+      <div className="bg-elevated border border-edge-3 w-full max-w-2xl rounded-xl p-6 space-y-5 overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-white/[0.08] shrink-0">
+        <div className="flex items-center justify-between pb-3 border-b border-edge-2 shrink-0">
           <div>
             <div className="flex items-center gap-2">
-              <Store size={18} className="text-[#00bfff]" />
-              <h3 className="font-extrabold text-base text-white">Edit Merchant Spot & Auth</h3>
+              <Store size={18} className="text-accent-ink" />
+              <h3 className="font-semibold text-base text-content">Edit Merchant Spot & Auth</h3>
             </div>
-            <p className="text-xs text-zinc-400 font-mono mt-0.5">Vendor ID: {vendor.id}</p>
+            <p className="text-xs text-content-tertiary font-mono mt-0.5">Vendor ID: {vendor.id}</p>
           </div>
           <button
             onClick={onClose}
-            className="text-zinc-500 hover:text-white p-1 rounded-xl cursor-pointer"
+            className="text-content-muted hover:text-content p-1 rounded-lg cursor-pointer"
           >
             <X size={20} />
           </button>
         </div>
 
         {error && (
-          <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-xs flex items-center gap-2 shrink-0">
+          <div className="p-3 bg-red-500/10 border border-red-500/20 text-danger-ink rounded-lg text-xs flex items-center gap-2 shrink-0">
             <AlertCircle size={15} />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs flex items-center gap-2 shrink-0">
+          <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-ink rounded-lg text-xs flex items-center gap-2 shrink-0">
             <CheckCircle size={15} />
             <span>{success}</span>
           </div>
         )}
 
         {/* Modal Sub-Tabs */}
-        <div className="flex items-center gap-1.5 bg-white/[0.03] p-1.5 rounded-2xl border border-white/[0.08] shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-1.5 bg-surface-1 p-1.5 rounded-xl border border-edge-2 shrink-0 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab("profile")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === "profile" ? "bg-[#00bfff] text-black" : "text-zinc-400 hover:text-white"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "profile" ? "bg-sosika-cyan text-on-accent" : "text-content-tertiary hover:text-content"
             }`}
           >
             <Store size={14} />
@@ -205,8 +192,8 @@ export default function EditVendorModal({
           <button
             type="button"
             onClick={() => setActiveTab("auth")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === "auth" ? "bg-[#00bfff] text-black" : "text-zinc-400 hover:text-white"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "auth" ? "bg-sosika-cyan text-on-accent" : "text-content-tertiary hover:text-content"
             }`}
           >
             <Key size={14} />
@@ -216,8 +203,8 @@ export default function EditVendorModal({
           <button
             type="button"
             onClick={() => setActiveTab("location")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === "location" ? "bg-[#00bfff] text-black" : "text-zinc-400 hover:text-white"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "location" ? "bg-sosika-cyan text-on-accent" : "text-content-tertiary hover:text-content"
             }`}
           >
             <MapPin size={14} />
@@ -227,8 +214,8 @@ export default function EditVendorModal({
           <button
             type="button"
             onClick={() => setActiveTab("subscription")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === "subscription" ? "bg-[#00bfff] text-black" : "text-zinc-400 hover:text-white"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "subscription" ? "bg-sosika-cyan text-on-accent" : "text-content-tertiary hover:text-content"
             }`}
           >
             <Crown size={14} />
@@ -242,12 +229,12 @@ export default function EditVendorModal({
           {activeTab === "profile" && (
             <div className="space-y-3.5">
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Spot Name</label>
+                <label className="text-content-secondary font-bold block mb-1">Spot Name</label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                   placeholder="e.g. Mama Ntilie Royal"
                   required
                 />
@@ -255,65 +242,65 @@ export default function EditVendorModal({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-zinc-300 font-bold block mb-1">Owner Name</label>
+                  <label className="text-content-secondary font-bold block mb-1">Owner Name</label>
                   <input
                     type="text"
                     value={ownerName}
                     onChange={(e) => setOwnerName(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="text-zinc-300 font-bold block mb-1">Campus / College ID</label>
+                  <label className="text-content-secondary font-bold block mb-1">Campus / College ID</label>
                   <input
                     type="number"
                     value={collegeId}
                     onChange={(e) => setCollegeId(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Address / Street Location</label>
+                <label className="text-content-secondary font-bold block mb-1">Address / Street Location</label>
                 <input
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                   placeholder="e.g. Campus Gate B, Arusha"
                 />
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Short Description</label>
+                <label className="text-content-secondary font-bold block mb-1">Short Description</label>
                 <input
                   type="text"
                   value={shortDescription}
                   onChange={(e) => setShortDescription(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                 />
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Full Description</label>
+                <label className="text-content-secondary font-bold block mb-1">Full Description</label>
                 <textarea
                   value={fullDescription}
                   onChange={(e) => setFullDescription(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff] h-20"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan h-20"
                 />
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">Cover Image</label>
+                <label className="text-content-secondary font-bold block mb-1">Cover Image</label>
                 {coverImageUrl && (
                   <img
                     src={coverImageUrl}
                     alt="Cover Preview"
-                    className="w-full h-24 object-cover rounded-xl border border-white/[0.1] mb-2"
+                    className="w-full h-24 object-cover rounded-lg border border-edge-3 mb-2"
                   />
                 )}
                 <div className="space-y-2">
@@ -322,13 +309,13 @@ export default function EditVendorModal({
                     placeholder="Cover Image URL"
                     value={coverImageUrl}
                     onChange={(e) => setCoverImageUrl(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2.5 text-white outline-none focus:border-[#00bfff] font-mono text-xs"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2.5 text-content outline-none focus:border-sosika-cyan font-mono text-xs"
                   />
                   <input
                     type="file"
                     accept="image/*"
                     onChange={(e) => setCoverImageFile(e.target.files ? e.target.files[0] : null)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-2 text-zinc-300"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-2 text-content-secondary"
                   />
                 </div>
               </div>
@@ -338,37 +325,37 @@ export default function EditVendorModal({
           {/* TAB 2: AUTH & CONTACT DATA */}
           {activeTab === "auth" && (
             <div className="space-y-3.5">
-              <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-amber-300 space-y-1">
+              <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-ink space-y-1">
                 <span className="font-bold block flex items-center gap-1.5">
                   <Key size={14} /> Merchant Authentication Credentials
                 </span>
-                <p className="text-[11px] text-amber-200/80">
+                <p className="text-[11px] text-amber-ink">
                   Editing phone number or email modifies the merchant's login credentials (`auth_info`) used to log into the Sosika Merchant Portal and receive order SMS/emails.
                 </p>
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">
-                  Merchant Phone Number (<span className="font-mono text-[#00bfff]">auth_info.phone_number</span>)
+                <label className="text-content-secondary font-bold block mb-1">
+                  Merchant Phone Number (<span className="font-mono text-accent-ink">auth_info.phone_number</span>)
                 </label>
                 <input
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan font-mono"
                   placeholder="e.g. 255712345678"
                 />
               </div>
 
               <div>
-                <label className="text-zinc-300 font-bold block mb-1">
-                  Merchant Email Address (<span className="font-mono text-[#00bfff]">auth_info.email</span>)
+                <label className="text-content-secondary font-bold block mb-1">
+                  Merchant Email Address (<span className="font-mono text-accent-ink">auth_info.email</span>)
                 </label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff] font-mono"
+                  className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan font-mono"
                   placeholder="e.g. vendor@sosika.com"
                 />
               </div>
@@ -378,37 +365,37 @@ export default function EditVendorModal({
           {/* TAB 3: GEOLOCATION */}
           {activeTab === "location" && (
             <div className="space-y-3.5">
-              <div className="p-3.5 bg-[#00bfff]/10 border border-[#00bfff]/20 rounded-2xl text-[#00bfff] space-y-1">
+              <div className="p-3.5 bg-sosika-cyan/10 border border-sosika-cyan/20 rounded-xl text-accent-ink space-y-1">
                 <span className="font-bold block flex items-center gap-1.5">
                   <MapPin size={14} /> Map Distance Coordinates
                 </span>
-                <p className="text-[11px] text-zinc-300">
+                <p className="text-[11px] text-content-secondary">
                   Coordinates are used to compute delivery distances and delivery fees from this spot to the customer.
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-zinc-300 font-bold block mb-1">Latitude</label>
+                  <label className="text-content-secondary font-bold block mb-1">Latitude</label>
                   <input
                     type="number"
                     step="any"
                     value={lat}
                     onChange={(e) => setLat(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff] font-mono"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan font-mono"
                     placeholder="e.g. -3.37"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="text-zinc-300 font-bold block mb-1">Longitude</label>
+                  <label className="text-content-secondary font-bold block mb-1">Longitude</label>
                   <input
                     type="number"
                     step="any"
                     value={lng}
                     onChange={(e) => setLng(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff] font-mono"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan font-mono"
                     placeholder="e.g. 36.7"
                     required
                   />
@@ -422,38 +409,38 @@ export default function EditVendorModal({
             <div className="space-y-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-zinc-300 font-bold block mb-1">Subscription Tier</label>
+                  <label className="text-content-secondary font-bold block mb-1">Subscription Tier</label>
                   <select
                     value={subTier}
                     onChange={(e) => setSubTier(e.target.value as any)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                   >
-                    <option value="free" className="bg-zinc-900">Free Tier</option>
-                    <option value="premium" className="bg-zinc-900">Premium Tier</option>
+                    <option value="free" className="bg-elevated">Free Tier</option>
+                    <option value="premium" className="bg-elevated">Premium Tier</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="text-zinc-300 font-bold block mb-1">Account Status</label>
+                  <label className="text-content-secondary font-bold block mb-1">Account Status</label>
                   <select
                     value={subStatus}
                     onChange={(e) => setSubStatus(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl p-3 text-white outline-none focus:border-[#00bfff]"
+                    className="w-full bg-surface-2 border border-edge-2 rounded-lg p-3 text-content outline-none focus:border-sosika-cyan"
                   >
-                    <option value="active" className="bg-zinc-900">Active</option>
-                    <option value="inactive" className="bg-zinc-900">Inactive</option>
-                    <option value="expired" className="bg-zinc-900">Expired</option>
+                    <option value="active" className="bg-elevated">Active</option>
+                    <option value="inactive" className="bg-elevated">Inactive</option>
+                    <option value="expired" className="bg-elevated">Expired</option>
                   </select>
                 </div>
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-                <span className="text-zinc-300 font-bold block">Gated Features</span>
+              <div className="space-y-2 pt-2 border-t border-edge-2">
+                <span className="text-content-secondary font-bold block">Gated Features</span>
 
-                <label className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06] cursor-pointer">
+                <label className="flex items-center justify-between p-3 rounded-xl bg-surface-1 border border-edge-2 cursor-pointer">
                   <div>
-                    <span className="font-bold text-white block">SMS Order Notifications</span>
-                    <span className="text-[11px] text-zinc-400">Send direct SMS alerts to merchant phone on new orders</span>
+                    <span className="font-bold text-content block">SMS Order Notifications</span>
+                    <span className="text-[11px] text-content-tertiary">Send direct SMS alerts to merchant phone on new orders</span>
                   </div>
                   <input
                     type="checkbox"
@@ -463,10 +450,10 @@ export default function EditVendorModal({
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06] cursor-pointer">
+                <label className="flex items-center justify-between p-3 rounded-xl bg-surface-1 border border-edge-2 cursor-pointer">
                   <div>
-                    <span className="font-bold text-white block">Advanced Analytics</span>
-                    <span className="text-[11px] text-zinc-400">Unlock merchant revenue reporting & insights</span>
+                    <span className="font-bold text-content block">Advanced Analytics</span>
+                    <span className="text-[11px] text-content-tertiary">Unlock merchant revenue reporting & insights</span>
                   </div>
                   <input
                     type="checkbox"
@@ -480,11 +467,11 @@ export default function EditVendorModal({
           )}
 
           {/* Footer Submit */}
-          <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3 shrink-0">
+          <div className="pt-3 border-t border-edge-2 flex items-center justify-end gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-white/[0.08] text-zinc-400 hover:text-white"
+              className="px-4 py-2.5 rounded-lg border border-edge-2 text-content-tertiary hover:text-content"
             >
               Cancel
             </button>
@@ -492,7 +479,7 @@ export default function EditVendorModal({
             <button
               type="submit"
               disabled={saving}
-              className="bg-[#00bfff] hover:bg-[#00a8e6] text-black font-extrabold px-6 py-2.5 rounded-xl transition-all cursor-pointer shadow-lg shadow-[#00bfff]/20 disabled:opacity-50 flex items-center gap-1.5"
+              className="bg-sosika-cyan hover:brightness-95 text-on-accent font-semibold px-6 py-2.5 rounded-lg transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
             >
               <Save size={15} />
               <span>{saving ? "Saving Changes..." : "Save Vendor Data"}</span>

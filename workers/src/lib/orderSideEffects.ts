@@ -34,6 +34,10 @@ export const STATUS_MESSAGES: Record<string, (vendorName: string, order: Doc) =>
         ? `Your order from ${vendorName} is ready for pickup.`
         : `Your order from ${vendorName} is ready and waiting for delivery.`,
   }),
+  out_for_delivery: (vendorName) => ({
+    title: "On the way!",
+    body: `Your order from ${vendorName} is on its way to you.`,
+  }),
   delivered: (vendorName) => ({
     title: "Order delivered!",
     body: `Enjoy your meal from ${vendorName}. Bon appétit!`,

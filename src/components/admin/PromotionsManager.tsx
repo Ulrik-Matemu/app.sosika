@@ -1,3 +1,4 @@
+import { useConfirm } from "./ui";
 import React, { useState, useEffect } from "react";
 import {
   collection,
@@ -15,6 +16,7 @@ import { Plus, Trash2, Edit2, Megaphone, Loader2, Check, ExternalLink, Eye, EyeO
 import { usePlatformConfig } from "../../hooks/usePlatformConfig";
 
 export const PromotionsManager: React.FC = () => {
+  const confirm = useConfirm();
   const { promotionsCarouselVisible } = usePlatformConfig();
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -141,7 +143,8 @@ export const PromotionsManager: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this promo banner?")) return;
+    const ok = await confirm({ title: "Delete this promo banner?", description: "Customers stop seeing it right away.", confirmLabel: "Delete", tone: "danger" });
+    if (!ok) return;
     try {
       await deleteDoc(doc(db, "promotions", id));
       setPromotions((prev) => prev.filter((p) => p.id !== id));
@@ -153,15 +156,15 @@ export const PromotionsManager: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Master Visibility Switch Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-zinc-900/80 border border-white/10 rounded-2xl p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-elevated border border-edge-3 rounded-xl p-5">
         <div>
           <div className="flex items-center gap-2">
-            <Megaphone className="w-5 h-5 text-[#00bfff]" />
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+            <Megaphone className="w-5 h-5 text-accent-ink" />
+            <h3 className="text-sm font-bold text-content uppercase tracking-wider">
               Promotions Carousel Widget
             </h3>
           </div>
-          <p className="text-xs text-zinc-400 mt-1">
+          <p className="text-xs text-content-tertiary mt-1">
             Controls the visibility of the Promotional Banners carousel on the user-facing Results Page.
           </p>
         </div>
@@ -169,10 +172,10 @@ export const PromotionsManager: React.FC = () => {
         <button
           onClick={toggleMasterVisibility}
           disabled={togglingMaster}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider transition-all ${
             promotionsCarouselVisible
-              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-md shadow-emerald-500/10"
-              : "bg-red-500/10 text-red-400 border border-red-500/20"
+              ? "bg-emerald-500/20 text-emerald-ink border border-emerald-500/40 "
+              : "bg-red-500/10 text-danger-ink border border-red-500/20"
           }`}
         >
           {togglingMaster ? (
@@ -190,15 +193,15 @@ export const PromotionsManager: React.FC = () => {
       </div>
 
       {/* Header & Create Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-zinc-900/60 border border-white/10 rounded-2xl p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-elevated border border-edge-3 rounded-xl p-5">
         <div>
           <div className="flex items-center gap-2">
-            <Megaphone className="w-5 h-5 text-[#00bfff]" />
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+            <Megaphone className="w-5 h-5 text-accent-ink" />
+            <h3 className="text-sm font-bold text-content uppercase tracking-wider">
               Promotional Banners & Events ({promotions.length})
             </h3>
           </div>
-          <p className="text-xs text-zinc-400 mt-1">
+          <p className="text-xs text-content-tertiary mt-1">
             Manage advertising banners, offers, and custom links shown in the Results Page carousel.
           </p>
         </div>
@@ -209,7 +212,7 @@ export const PromotionsManager: React.FC = () => {
               resetForm();
               setIsCreating(true);
             }}
-            className="flex items-center gap-2 bg-[#00bfff] text-black font-bold text-xs px-4 py-2.5 rounded-xl hover:bg-[#33ccff] transition-all shadow-md shadow-[#00bfff]/20"
+            className="flex items-center gap-2 bg-sosika-cyan text-on-accent font-bold text-xs px-4 py-2.5 rounded-lg hover:brightness-95 transition-all "
           >
             <Plus className="w-4 h-4" />
             Add New Banner
@@ -221,17 +224,17 @@ export const PromotionsManager: React.FC = () => {
       {isCreating && (
         <form
           onSubmit={handleSave}
-          className="bg-zinc-900 border border-[#00bfff]/30 rounded-2xl p-5 space-y-4 animate-in fade-in duration-300"
+          className="bg-elevated border border-sosika-cyan/30 rounded-xl p-5 space-y-4 animate-in fade-in duration-300"
         >
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
-            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-[#00bfff]" />
+          <div className="flex items-center justify-between border-b border-edge-3 pb-3">
+            <h4 className="text-sm font-bold text-content flex items-center gap-2">
+              <Megaphone className="w-4 h-4 text-accent-ink" />
               {editingPromo ? "Edit Banner" : "New Promotional Banner"}
             </h4>
             <button
               type="button"
               onClick={resetForm}
-              className="text-xs text-zinc-400 hover:text-white"
+              className="text-xs text-content-tertiary hover:text-content"
             >
               Cancel
             </button>
@@ -239,7 +242,7 @@ export const PromotionsManager: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              <label className="block text-xs font-semibold text-content-tertiary mb-1">
                 Title *
               </label>
               <input
@@ -248,12 +251,12 @@ export const PromotionsManager: React.FC = () => {
                 placeholder="e.g. 50% Off Weekend Brunch!"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full bg-black/50 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-[#00bfff]"
+                className="w-full bg-surface-2 border border-edge-3 rounded-lg py-2 px-3 text-xs text-content outline-none focus:border-sosika-cyan"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              <label className="block text-xs font-semibold text-content-tertiary mb-1">
                 Subtitle (Optional)
               </label>
               <input
@@ -261,12 +264,12 @@ export const PromotionsManager: React.FC = () => {
                 placeholder="e.g. Valid until Sunday on selected vendors"
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
-                className="w-full bg-black/50 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-[#00bfff]"
+                className="w-full bg-surface-2 border border-edge-3 rounded-lg py-2 px-3 text-xs text-content outline-none focus:border-sosika-cyan"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              <label className="block text-xs font-semibold text-content-tertiary mb-1">
                 Cover Image URL
               </label>
               <div className="flex gap-2">
@@ -275,13 +278,13 @@ export const PromotionsManager: React.FC = () => {
                   placeholder="https://images.unsplash.com/..."
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  className="w-full bg-black/50 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-[#00bfff]"
+                  className="w-full bg-surface-2 border border-edge-3 rounded-lg py-2 px-3 text-xs text-content outline-none focus:border-sosika-cyan"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              <label className="block text-xs font-semibold text-content-tertiary mb-1">
                 Click Action / Link URL (Optional)
               </label>
               <input
@@ -289,24 +292,24 @@ export const PromotionsManager: React.FC = () => {
                 placeholder="e.g. /vendor/abc/menu or https://..."
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
-                className="w-full bg-black/50 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-[#00bfff]"
+                className="w-full bg-surface-2 border border-edge-3 rounded-lg py-2 px-3 text-xs text-content outline-none focus:border-sosika-cyan"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              <label className="block text-xs font-semibold text-content-tertiary mb-1">
                 Sort Order (Rank)
               </label>
               <input
                 type="number"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(parseInt(e.target.value) || 1)}
-                className="w-full bg-black/50 border border-white/10 rounded-xl py-2 px-3 text-xs text-white outline-none focus:border-[#00bfff]"
+                className="w-full bg-surface-2 border border-edge-3 rounded-lg py-2 px-3 text-xs text-content outline-none focus:border-sosika-cyan"
               />
             </div>
 
             <div className="flex items-center gap-3 pt-4">
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-zinc-300">
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-content-secondary">
                 <input
                   type="checkbox"
                   checked={isActive}
@@ -320,11 +323,11 @@ export const PromotionsManager: React.FC = () => {
 
           {/* Image Preview */}
           {imageUrl && (
-            <div className="relative h-24 rounded-xl overflow-hidden border border-white/10 bg-black/40">
+            <div className="relative h-24 rounded-lg overflow-hidden border border-edge-3 bg-surface-2">
               <img src={imageUrl} alt="Preview" className="w-full h-full object-cover opacity-60" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent p-3 flex flex-col justify-end">
-                <p className="text-xs font-bold text-white">{title || "Banner Title"}</p>
-                {subtitle && <p className="text-[10px] text-zinc-400">{subtitle}</p>}
+                <p className="text-xs font-bold text-content">{title || "Banner Title"}</p>
+                {subtitle && <p className="text-[11px] text-content-tertiary">{subtitle}</p>}
               </div>
             </div>
           )}
@@ -333,14 +336,14 @@ export const PromotionsManager: React.FC = () => {
             <button
               type="button"
               onClick={resetForm}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white"
+              className="px-4 py-2 rounded-lg text-xs font-semibold text-content-tertiary hover:text-content"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="flex items-center gap-2 bg-[#00bfff] text-black font-bold text-xs px-5 py-2.5 rounded-xl hover:bg-[#33ccff] transition-all disabled:opacity-50"
+              className="flex items-center gap-2 bg-sosika-cyan text-on-accent font-bold text-xs px-5 py-2.5 rounded-lg hover:brightness-95 transition-all disabled:opacity-50"
             >
               {isSaving ? (
                 <>
@@ -358,12 +361,12 @@ export const PromotionsManager: React.FC = () => {
 
       {/* Promotions List */}
       {loading ? (
-        <div className="py-12 flex justify-center items-center text-zinc-500 gap-2">
+        <div className="py-12 flex justify-center items-center text-content-muted gap-2">
           <Loader2 className="w-5 h-5 animate-spin" />
           <span className="text-xs">Loading banners...</span>
         </div>
       ) : promotions.length === 0 ? (
-        <div className="bg-zinc-900/40 border border-white/5 rounded-2xl p-8 text-center text-zinc-500 text-xs">
+        <div className="bg-surface-2 border border-edge-2 rounded-xl p-8 text-center text-content-muted text-xs">
           No promotional banners configured yet. Click "Add New Banner" to create one.
         </div>
       ) : (
@@ -371,14 +374,14 @@ export const PromotionsManager: React.FC = () => {
           {promotions.map((promo) => (
             <div
               key={promo.id}
-              className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+              className={`relative overflow-hidden rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all ${
                 promo.is_active
-                  ? "bg-zinc-900/80 border-white/10 hover:border-white/20"
-                  : "bg-zinc-900/30 border-white/5 opacity-50"
+                  ? "bg-elevated border-edge-3 hover:border-edge-3"
+                  : "bg-surface-1 border-edge-2 opacity-50"
               }`}
             >
               {promo.image_url && (
-                <div className="relative h-24 rounded-xl overflow-hidden mb-1">
+                <div className="relative h-24 rounded-lg overflow-hidden mb-1">
                   <img
                     src={promo.image_url}
                     alt={promo.title}
@@ -390,28 +393,28 @@ export const PromotionsManager: React.FC = () => {
 
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-bold text-white truncate">{promo.title}</h4>
-                  <span className="text-[10px] font-bold text-zinc-500 bg-white/5 px-2 py-0.5 rounded">
+                  <h4 className="text-xs font-bold text-content truncate">{promo.title}</h4>
+                  <span className="text-[11px] font-bold text-content-muted bg-surface-2 px-2 py-0.5 rounded">
                     Rank #{promo.sort_order ?? 1}
                   </span>
                 </div>
                 {promo.subtitle && (
-                  <p className="text-[10px] text-zinc-400 mt-0.5 truncate">{promo.subtitle}</p>
+                  <p className="text-[11px] text-content-tertiary mt-0.5 truncate">{promo.subtitle}</p>
                 )}
                 {promo.link_url && (
-                  <p className="text-[10px] text-[#00bfff] mt-1 flex items-center gap-1 truncate">
+                  <p className="text-[11px] text-accent-ink mt-1 flex items-center gap-1 truncate">
                     <ExternalLink className="w-3 h-3" /> {promo.link_url}
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-white/5">
+              <div className="flex items-center justify-between pt-2 border-t border-edge-2">
                 <button
                   onClick={() => toggleActive(promo)}
-                  className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg border transition-all ${
+                  className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg border transition-all ${
                     promo.is_active
-                      ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                      : "bg-zinc-800 text-zinc-500 border-zinc-700"
+                      ? "bg-emerald-500/10 text-emerald-ink border-emerald-500/20"
+                      : "bg-surface-3 text-content-muted border-edge-3"
                   }`}
                 >
                   {promo.is_active ? "● Active" : "○ Inactive"}
@@ -420,14 +423,14 @@ export const PromotionsManager: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleEditClick(promo)}
-                    className="p-1.5 rounded-lg bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+                    className="p-1.5 rounded-lg bg-surface-2 text-content-tertiary hover:text-content hover:bg-surface-3"
                     title="Edit"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => handleDelete(promo.id)}
-                    className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20"
+                    className="p-1.5 rounded-lg bg-red-500/10 text-danger-ink hover:bg-red-500/20"
                     title="Delete"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

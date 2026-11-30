@@ -153,6 +153,20 @@ describe("state machine", () => {
     expect(() => transitionFields("declined", a, { reason: "lol" }, now)).toThrow(/reason/);
   });
 
+  it("lets only admins make delivery and cancel moves", () => {
+    expect(canTransition("ready_for_pickup", "delivered", "admin")).toBe(true);
+    expect(canTransition("ready_for_pickup", "out_for_delivery", "admin")).toBe(true);
+    expect(canTransition("out_for_delivery", "delivered", "admin")).toBe(true);
+    expect(canTransition("preparing", "cancelled", "admin")).toBe(true);
+    for (const kind of ["vendor", "vendor_link", "system"] as const) {
+      expect(canTransition("ready_for_pickup", "delivered", kind)).toBe(false);
+      expect(canTransition("preparing", "cancelled", kind)).toBe(false);
+    }
+    expect(canTransition("delivered", "cancelled", "admin")).toBe(false);
+    const a: Actor = { kind: "admin", uid: "a1" };
+    expect(transitionFields("delivered", a, {}, now)).toMatchObject({ status: "delivered", deliveredAt: now });
+  });
+
   it("moves the order, records an event, and refuses a second move", async () => {
     const db = fakeDb({ [`orders/${ORDER_ID}`]: { ...order, sweepActive: true } });
     const actor: Actor = { kind: "vendor_link", vendorId: "v1" };
