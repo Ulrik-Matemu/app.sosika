@@ -341,3 +341,77 @@ The idea is a **ladder**. A vendor gets value at every rung and never has to cli
 
 ### What to monitor
 `npx wrangler tail`: look for bursts of 429 `resource-exhausted` from legitimate users. Several customers behind one carrier NAT can share an IP, so raise the limits if that happens.
+
+## V1 · `vendors/order-links`: done (not deployed)
+
+Pulled forward from M2/M3/M5 at your request (2026-11-30): the order state-machine core (from M2), the pending-order sweep (from M3) and the vendor links (from M5).
+- **M2 keeps:** `placeOrder`, customer cancel, and closing client order writes.
+- **M3 keeps:** the admin exceptions panel and bounded listeners.
+- **Next vendor milestone:** the "open today?" check-in.
+
+### What changed
+| Area | Change |
+|---|---|
+| Vendor SMS | **Every** vendor with a phone gets it (the premium gate is gone). It fits one segment, e.g.<br>`Oda mpya #UQBAR` / `2x Chips Mayai, 1x Soda 500ml` / `Chakula TZS 9,000, Delivery` / `Mteja 0712345678` / `Jibu: https://app.sosika.co.tz/v/YiKQo91fNx`<br>The food total is the vendor's own items at menu prices, not the customer's total. |
+| Link page | `app.sosika.co.tz/v/<token>`: Netlify proxies it to the Worker, which serves plain HTML with no JavaScript, in Swahili. The vendor can accept with a ready time (10/20/30 min), decline with a reason (sold out / closed / other), then mark it ready. No login. The token works for one order and one vendor for 24 h. GET never changes anything. |
+| Server state machine | `workers/src/lib/orderMachine.ts`: one transition table, applied in a Firestore transaction, with an `order_events` audit record. The dashboard, the links and the sweep all use it. |
+| Customer SMS | Sent on accept ("ready in ~20 min"), on decline (with the reason) and on expiry. Each is sent at most once per order. Customer push also covers expired and cancelled. |
+| Sweep (every minute) | 3 min: remind the vendor. 6 min: SMS ops with the vendor's phone and the link, so ops can act for them. 10 min: expire the order, and SMS the customer and ops. Timings are in `system_settings/global.orderTimeouts`. It only watches orders placed with links (`sweepActive`), so old stuck orders are never touched. |
+| Dashboard | Accept asks for a ready time and Decline asks for a reason, both through `POST /transitionOrder`. Cards show `#CODE`, a reply countdown and the ready-by time. |
+| Customer app | Statuses read "Awaiting vendor", "No reply" (expired) and "Cancelled", with the ready-by time and the same `#CODE`. "Out for delivery" is no longer shown for orders that are only ready. |
+| Cart | One restaurant per cart. Adding from another restaurant asks to start a new cart. |
+| Reliability fixes found by the e2e run | Failed transactions now roll back (before, a refused double-accept left the order locked). Aborted commits are retried. A Worker boot crash from an exported constant is fixed. SMS held back by the hourly cap are logged as `rate-capped`. |
+| Launch switch | `system_settings/global.vendorLinks.enabled`. Until it is `true`, the placed SMS and the sweep behave exactly as before. |
+
+**Tests:**
+- Worker: 65 pass.
+- Rules: 56 pass, including the new `vendor_links` / `order_events` rules.
+- e2e: **27 checks pass** against the emulator:
+  ```bash
+  firebase emulators:exec --only firestore --project sosika-dev "bash scripts/e2e-vendor-links.sh $PWD"
+  ```
+
+### Decisions for you
+- **The customer phone is now in every vendor SMS and on the link page, as you chose.** The dashboard still hides it from free-tier vendors as a premium upsell ("Unlock"). That paywall no longer protects anything. Either drop it or change what premium offers.
+- Your `workers/.dev.vars` still holds the example placeholder instead of the sosika-dev key. The emulator path above works without it. Running against real sosika-dev needs the key pasted in.
+
+### Deploy (in this order)
+1. **Merge:**
+   ```bash
+   git switch main
+   git merge --ff-only vendors/order-links
+   ```
+2. **Worker:**
+   ```bash
+   cd workers && npm ci && npm test && npx wrangler deploy
+   ```
+   - Check `wrangler whoami` shows the sosika.app account.
+   - The new minute cron starts, but it reads one settings doc and stops while the switch is off.
+   - Smoke test:
+     ```bash
+     curl -s https://sosika-api.sosika-app.workers.dev/v/AAAAAAAAAA | grep -o "Link hii haipo"
+     ```
+3. **Rules:**
+   ```bash
+   firebase deploy --only firestore:rules --project sosika-6442a
+   ```
+4. **Frontend:** `git push origin main` (Netlify). Then open `https://app.sosika.co.tz/v/AAAAAAAAAA`. It must show the Sosika "Link hii haipo" page, not the app; that proves the proxy works. The dashboard's Accept and Decline now go through the server: push only, no SMS yet.
+5. **Turn it on:** Firebase console → Firestore → `system_settings/global` → add a map `vendorLinks` with `enabled` (boolean) = `true`. `orderTimeouts` is optional.
+6. **Live test** on "Sosika Eat" (your own number):
+   - Place an order. You get the vendor SMS with the link. Tap it, accept with 10 min, and you get the customer "amethibitisha" SMS.
+   - Place a second order and ignore it. Expect the reminder at 3 min, the ops alert at 6 and the expiry SMS at 10.
+
+### Rollback
+| Problem | Do |
+|---|---|
+| Anything about the new SMS or sweep | Set `vendorLinks.enabled` to `false`. Instant, and back to the old behaviour. |
+| Worker | `npx wrangler rollback`. **Roll Netlify back too:** the new dashboard calls `/transitionOrder`, which the old Worker doesn't have. |
+| Frontend only | Netlify → previous deploy. The old dashboard writes status directly, which the rules still allow. |
+
+### Cost and monitoring
+- **SMS per order:**
+  - answered order: 4 (placed: ops, customer, vendor; plus customer accepted);
+  - unanswered order: 6–7 (reminder, ops alert, customer and ops expiry).
+  - Each order's real count is in `order_notifications/{id}.smsSegments`.
+- **Firestore:** about 2 reads a minute from the sweep, roughly 3k a day. That is well inside the free 50k.
+- **`npx wrangler tail`:** watch `[sweepOrders] {...}` lines (printed only when something happened) and `[vendorLink] POST failed`.
