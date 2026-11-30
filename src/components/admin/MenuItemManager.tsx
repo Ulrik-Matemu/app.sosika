@@ -50,7 +50,8 @@ export default function MenuItemManager() {
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedVendorId, setSelectedVendorId] = useState<string>("all");
+  // /admin/menu?vendor=<id> opens the catalog filtered to one vendor (from the vendor sheet).
+  const [selectedVendorId, setSelectedVendorId] = useState<string>(() => new URLSearchParams(window.location.search).get("vendor") || "all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "available" | "unavailable">("all");
 

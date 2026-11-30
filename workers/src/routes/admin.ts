@@ -11,6 +11,9 @@
  *   POST /admin/status            which integrations are configured (no secrets)
  *   POST /admin/settings {...}    order-flow switches and timings (validated, audited)
  *   POST /admin/resendVendorSms {orderId}  re-send the vendor's link SMS (pending orders)
+ *   POST /admin/users/lookup {uid}         a Firebase Auth account (providers, sign-ins, disabled)
+ *   POST /admin/users/setDisabled {uid, disabled}  block or unblock sign-in (audited)
+ *   POST /admin/users/revokeSessions {uid}  sign the account out everywhere (audited)
  */
 import { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
@@ -28,7 +31,8 @@ import { vendorReminderSms } from "../lib/orderMessages";
 import { linkUrl } from "../lib/vendorLinks";
 import { normalizePhone } from "../lib/phone";
 import { vendorInfo } from "./orderNotifications";
-import { failedPrecondition, notFound } from "../lib/errors";
+import { failedPrecondition, notFound, permissionDenied } from "../lib/errors";
+import { lookupUser, revokeUserSessions, setUserDisabled, UID_RE } from "../lib/authAdmin";
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -143,4 +147,43 @@ adminRoutes.post("/admin/resendVendorSms", async (c) => {
   if (result === "already-sent") return c.json({ success: false, reason: "just-sent" });
   await audit(db, c.get("user"), "resend_vendor_sms", `orders/${orderId}`, { sent: result }, now);
   return c.json({ success: true, sent: result });
+});
+
+const uidOf = (v: unknown) => {
+  if (typeof v !== "string" || !UID_RE.test(v)) throw invalidArgument("A valid uid is required.");
+  return v;
+};
+
+adminRoutes.post("/admin/users/lookup", async (c) => {
+  const uid = uidOf((await body(c)).uid);
+  const user = await lookupUser(c.env, uid);
+  if (!user) throw notFound("No sign-in account with that uid.");
+  return c.json({ user });
+});
+
+/** Disabling or signing out yourself or another admin isn't done from the console. */
+async function guardTarget(c: { env: Env; get(k: "user"): Variables["user"] }, uid: string) {
+  if (uid === c.get("user")?.uid) throw permissionDenied("You can't do this to your own account.");
+  const target = await lookupUser(c.env, uid);
+  if (!target) throw notFound("No sign-in account with that uid.");
+  if (target.admin) throw permissionDenied("That account is an admin; change admins outside the console.");
+  return target;
+}
+
+adminRoutes.post("/admin/users/setDisabled", async (c) => {
+  const b = await body(c);
+  const uid = uidOf(b.uid);
+  if (typeof b.disabled !== "boolean") throw invalidArgument("disabled must be true or false.");
+  await guardTarget(c, uid);
+  await setUserDisabled(c.env, uid, b.disabled);
+  await audit(dbFor(c.env), c.get("user"), b.disabled ? "disable_user" : "enable_user", `users/${uid}`);
+  return c.json({ success: true, disabled: b.disabled });
+});
+
+adminRoutes.post("/admin/users/revokeSessions", async (c) => {
+  const uid = uidOf((await body(c)).uid);
+  await guardTarget(c, uid);
+  await revokeUserSessions(c.env, uid);
+  await audit(dbFor(c.env), c.get("user"), "revoke_sessions", `users/${uid}`);
+  return c.json({ success: true });
 });

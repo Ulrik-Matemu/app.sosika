@@ -621,3 +621,42 @@ Built on `admin/shell` (A2): merge A1, then A2, then A3.
    ```
 2. **Backfill history:** in Health → Rebuild metrics, pick the day A1 went live up to yesterday and click Rebuild. Days before A1 work too for orders, but have no SMS or link data.
 3. **Turn on links:** with no deliveries yet, flip Settings → Vendor order links when you're ready. It's the same switch as `vendorLinks.enabled`.
+
+## A4 · `admin/people`: user management (not deployed)
+
+Built on `admin/insights` (A3), so merge A1 → A2 → A3 → A4. This branch includes all of them.
+
+### What changed
+| Page | What you can do |
+|---|---|
+| **Customers** (new) | Signed-in customers (latest 500 by activity), searchable by name, email, phone or uid. The details sheet shows the sign-in account (providers, created, last sign-in, blocked or not), orders by account and by phone, total spent, Sosika Cash balance, free-delivery pass and devices with push. **Actions:** block or unblock sign-in, and sign out everywhere. Both go through the Worker and are audited. You can't target yourself or another admin. |
+| **Vendors** (rebuilt) | A directory with 30-day columns: orders, accepted %, typical reply time, link opens, and whether they have a login. Filters: not approved, no phone, slow to reply (over 20% expired, or never opens links). The vendor sheet has the scorecard (accept/decline/expire, decline reasons, reply time, link use, order value), recent orders, approve/suspend and open/close switches, edit profile (the existing modal), and Menu (the catalog filtered to that vendor). Add vendor, Add item and Bulk import are tabs. |
+| **Riders** (new, read-only) | Rider sign-ups with their status, and a sheet with the submitted document details (NIDA masked to the last 4 digits). Approving riders and reviewing photos arrive with the rider milestone (M9). |
+
+**Worker:** `POST /admin/users/lookup`, `/admin/users/setDisabled` and `/admin/users/revokeSessions`, via the Identity Toolkit REST API (`lib/authAdmin.ts`). Worker tests: 96 pass.
+
+**Index:** `orders (vendor_ids array-contains, timestamp desc)`, for a vendor's recent orders.
+
+**Before using Customers' block and sign-out:** the Worker's service account (`FIRESTORE_SERVICE_ACCOUNT_KEY`) needs the **Firebase Authentication Admin** role.
+- A `firebase-adminsdk-…` account has it already.
+- If yours is a custom account, add the role in Google Cloud → IAM for `sosika-6442a`.
+- Without it, the sheet shows "Couldn't load the sign-in account" and the buttons fail; nothing else is affected.
+- Blocking takes effect for new sign-ins immediately; open sessions end within about an hour, when their token next refreshes.
+
+### Deploy (the whole admin series at once)
+1. **Merge:**
+   ```bash
+   git switch main
+   git merge --ff-only admin/people
+   ```
+2. **Rules and indexes:**
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes --project sosika-6442a
+   ```
+   Wait until the indexes show **Enabled**.
+3. **Worker:**
+   ```bash
+   cd workers && npm ci && npm test && npx wrangler deploy && cd ..
+   ```
+4. **Frontend:** `git push origin main`.
+5. **Backfill:** Health → Rebuild metrics, from the day A1 went live to yesterday.

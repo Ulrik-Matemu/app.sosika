@@ -201,3 +201,25 @@ export function adminUpdateSettings(data: {
 export function adminResendVendorSms(orderId: string) {
   return callWorker<{ success: boolean; sent?: number; reason?: string }>("/admin/resendVendorSms", { orderId }, { auth: true });
 }
+
+export interface AdminAuthUser {
+  uid: string;
+  email: string | null;
+  phoneNumber: string | null;
+  displayName: string | null;
+  providers: string[];
+  disabled: boolean;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+  lastActiveAt: string | null;
+  admin: boolean;
+}
+export function adminLookupUser(uid: string) {
+  return callWorker<{ user: AdminAuthUser }>("/admin/users/lookup", { uid }, { auth: true });
+}
+export function adminSetUserDisabled(uid: string, disabled: boolean) {
+  return callWorker<{ success: boolean; disabled: boolean }>("/admin/users/setDisabled", { uid, disabled }, { auth: true });
+}
+export function adminRevokeUserSessions(uid: string) {
+  return callWorker<{ success: boolean }>("/admin/users/revokeSessions", { uid }, { auth: true });
+}

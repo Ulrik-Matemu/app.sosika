@@ -24,6 +24,8 @@ import {
   Users,
   HeartPulse,
   Settings,
+  UserRound,
+  Bike,
   type LucideIcon,
 } from "lucide-react";
 
@@ -65,7 +67,11 @@ export const ADMIN_NAV: AdminGroup[] = [
   },
   {
     label: "People",
-    sections: [{ path: "vendors", label: "Vendors", icon: Store, keywords: "merchant restaurant approve", component: lazy(() => import("./sections/VendorsSection")) }],
+    sections: [
+      { path: "customers", label: "Customers", icon: UserRound, keywords: "users accounts block sign out", component: lazy(() => import("./sections/CustomersSection")) },
+      { path: "vendors", label: "Vendors", icon: Store, keywords: "merchant restaurant approve scorecard", component: lazy(() => import("./sections/VendorsSection")) },
+      { path: "riders", label: "Riders", icon: Bike, keywords: "rider kyc boda", component: lazy(() => import("./sections/RidersSection")) },
+    ],
   },
   {
     label: "Catalog",

@@ -9,6 +9,7 @@ import { parseBalance } from "../src/lib/sms";
 import { clampDays, webQueries } from "../src/lib/posthogQuery";
 import worker from "../src/index";
 import { parseSettingsPatch } from "../src/routes/admin";
+import { lookupUser, revokeUserSessions, setUserDisabled, toAuthUser } from "../src/lib/authAdmin";
 import type { Env } from "../src/lib/env";
 
 type Doc = Record<string, unknown>;
@@ -340,7 +341,7 @@ describe("admin API", () => {
   it("needs a signed-in admin", async () => {
     const env = { FIREBASE_PROJECT_ID: "demo" } as unknown as Env;
     const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
-    for (const path of ["/admin/metrics/today", "/admin/web", "/admin/smsBalance", "/admin/rebuildMetrics", "/admin/status", "/admin/settings", "/admin/resendVendorSms"]) {
+    for (const path of ["/admin/metrics/today", "/admin/web", "/admin/smsBalance", "/admin/rebuildMetrics", "/admin/status", "/admin/settings", "/admin/resendVendorSms", "/admin/users/lookup", "/admin/users/setDisabled", "/admin/users/revokeSessions"]) {
       const resp = await worker.fetch(new Request(`https://w${path}`, { method: "POST", body: "{}" }), env, ctx);
       expect(resp.status).toBe(401);
     }
@@ -358,5 +359,31 @@ describe("admin settings", () => {
     expect(() => parseSettingsPatch({ orderTimeouts: { remindMin: 6, alertOpsMin: 3, expireMin: 10 } })).toThrow(/Reminder/);
     expect(() => parseSettingsPatch({ orderTimeouts: { remindMin: 1.5, alertOpsMin: 3, expireMin: 10 } })).toThrow(/whole minutes/);
     expect(() => parseSettingsPatch({})).toThrow(/Nothing/);
+  });
+});
+
+describe("auth user admin", () => {
+  const env = { FIREBASE_PROJECT_ID: "demo", FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099" } as unknown as Env;
+
+  it("maps Identity Toolkit records", () => {
+    expect(
+      toAuthUser({ localId: "u1", email: "a@b.c", providerUserInfo: [{ providerId: "google.com" }], disabled: true, createdAt: "1764460800000", lastLoginAt: "1764547200000", customAttributes: '{"admin":true}' })
+    ).toMatchObject({ uid: "u1", email: "a@b.c", providers: ["google.com"], disabled: true, createdAt: "2025-11-30T00:00:00.000Z", admin: true });
+    expect(toAuthUser({ localId: "u2", customAttributes: "not json" }).admin).toBe(false);
+  });
+
+  it("sends lookup, disable and revoke requests", async () => {
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify(String(url).endsWith(":lookup") ? { users: [{ localId: "u1" }] } : {}));
+    });
+    expect((await lookupUser(env, "u1"))?.uid).toBe("u1");
+    await setUserDisabled(env, "u1", true);
+    await revokeUserSessions(env, "u1", new Date("2026-12-01T00:00:00Z"));
+    expect(calls[0].url).toBe("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo/accounts:lookup");
+    expect(calls[0].body).toEqual({ localId: ["u1"] });
+    expect(calls[1].body).toEqual({ localId: "u1", disableUser: true });
+    expect(calls[2].body).toEqual({ localId: "u1", validSince: "1796083200" });
   });
 });

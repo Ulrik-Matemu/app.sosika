@@ -25,6 +25,8 @@ export interface Env {
   PUBLIC_APP_URL?: string;
   /** Local dev only (workers/.dev.vars): "127.0.0.1:8080" to use the Firestore emulator. Never set in production. */
   FIRESTORE_EMULATOR_HOST?: string;
+  /** Local dev only: "127.0.0.1:9099" to manage users in the Auth emulator (lib/authAdmin.ts). */
+  FIREBASE_AUTH_EMULATOR_HOST?: string;
   /** Rate limiters ([[ratelimits]] in wrangler.toml). Optional so tests run without them. */
   RL_EXPENSIVE?: RateLimitBinding;
   RL_NOTIFY?: RateLimitBinding;
