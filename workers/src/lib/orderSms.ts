@@ -73,9 +73,46 @@ export interface SmsLogEntry {
   text?: string;
 }
 
-/** Appends to `order_notifications/{orderId}.sms` (read-modify-write, so concurrent appends don't overwrite each other). */
-export async function appendSmsLog(db: SmsDb, orderId: string, entries: SmsLogEntry[]): Promise<void> {
-  if (entries.length === 0) return;
+/**
+ * `sms_messages/{id}`: one record per SMS attempt, across all orders, for the
+ * admin SMS page and delivery reports (routes/smsWebhook.ts updates it by
+ * SendAfrica's message id). No full phone number: only the last 3 digits.
+ */
+export type SmsStatus = "accepted" | "send_failed" | "delivered" | "failed";
+
+/** Firestore-safe doc id for a provider message id (the webhook maps ids the same way). */
+export function smsDocId(messageId: string): string {
+  return messageId.replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 150);
+}
+
+export function smsRecord(orderId: string | null, key: string, s: PlannedSms, r: SmsResult, now: Date): [string, Doc] {
+  const id = r.messageId ? smsDocId(r.messageId) : `x_${now.getTime()}_${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
+  const digits = s.to.replace(/\D/g, "");
+  return [
+    `sms_messages/${id}`,
+    {
+      orderId,
+      key,
+      role: s.role,
+      vendorId: s.bucket.startsWith("v_") ? s.bucket.slice(2) : null,
+      toTail: digits.slice(-3),
+      segments: smsSegments(s.message),
+      credits: typeof r.credits === "number" ? r.credits : null,
+      messageId: r.messageId ?? null,
+      status: (r.ok ? "accepted" : "send_failed") as SmsStatus,
+      error: r.ok ? null : r.error || "unknown",
+      sentAt: now,
+    },
+  ];
+}
+
+/**
+ * Appends to `order_notifications/{orderId}.sms` (read-modify-write, so
+ * concurrent appends don't overwrite each other) and writes the matching
+ * `sms_messages` records in the same transaction.
+ */
+export async function appendSmsLog(db: SmsDb, orderId: string, entries: SmsLogEntry[], records: [string, Doc][] = []): Promise<void> {
+  if (entries.length === 0 && records.length === 0) return;
   await db.runTransaction(async (tx) => {
     const path = `order_notifications/${orderId}`;
     const doc = await tx.get(path);
@@ -86,6 +123,7 @@ export async function appendSmsLog(db: SmsDb, orderId: string, entries: SmsLogEn
       smsSegments: sms.reduce((n: number, e) => n + (Number((e as Doc).segments) || 0), 0),
       smsCredits: sms.reduce((n: number, e) => n + (Number((e as Doc).credits) || 0), 0),
     });
+    for (const [p, d] of records) tx.set(p, d);
   });
 }
 
@@ -121,9 +159,22 @@ export async function sendAndLog(
       ...(r.messageId ? { messageId: r.messageId } : {}),
       ...(typeof r.credits === "number" ? { credits: r.credits } : {}),
       ...(dryRun ? { text: s.message } : {}),
-    }))
+    })),
+    results.map(({ s, r }) => smsRecord(orderId, key, s, r, now))
   ).catch((e) => console.warn(`[orderSms] log write failed for ${orderId}:`, e));
   return results.filter(({ r }) => r.ok).length;
+}
+
+/** An SMS that belongs to no order (e.g. the low-balance alert): sent, then recorded in sms_messages. */
+export async function sendSystemSms(env: Env, db: SmsDb, key: string, sms: PlannedSms, now = new Date()): Promise<boolean> {
+  const r = await sendSms(env, sms.to, sms.message);
+  const [path, record] = smsRecord(null, key, sms, r, now);
+  await db
+    .runTransaction(async (tx) => {
+      tx.set(path, record);
+    })
+    .catch((e) => console.warn(`[orderSms] record write failed for ${key}:`, e));
+  return r.ok;
 }
 
 /**

@@ -97,3 +97,9 @@ export function customerExpiredSms(orderId: string, order: Doc): string {
 export function opsExpiredSms(orderId: string, order: Doc, minutes: number): string {
   return `#${shortCode(orderId)} imefutwa: ${vendorName(order, "Vendor")} hakujibu dk ${minutes}. Mteja ${customerLocal(order)} ameambiwa.`;
 }
+
+/** Ops, SendAfrica reported the vendor's new-order SMS as not delivered. */
+export function opsVendorSmsFailedSms(orderId: string, order: Doc, vendorPhone: string, link: string): string {
+  const phone = vendorPhone ? `Piga ${localPhone(vendorPhone)}` : "HAKUNA SIMU YA VENDOR";
+  return `#${shortCode(orderId)}: SMS kwa ${vendorName(order, "Vendor")} HAIKUFIKA. ${phone}.${link ? `\nJibu kwa niaba: ${link}` : ""}`;
+}

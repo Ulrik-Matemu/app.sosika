@@ -6,6 +6,9 @@
  *                     SMS apps and WhatsApp fetch links for previews.
  *  - POST /v/:token   action=accept|decline|ready (+ prepMinutes / reason),
  *                     then redirect back to the GET (post/redirect/get).
+ *  - GET  /v/:token/o.gif  1x1 image the page embeds. Browsers load it, link
+ *                     preview bots (which fetch only the HTML) don't, so it
+ *                     marks a real open on the link doc (admin link metrics).
  *
  * Plain HTML forms, inline CSS, no JavaScript: it must work in Opera Mini on
  * a cheap phone over 3G. Swahili first. No login: the token is the key, it
@@ -19,6 +22,7 @@ import { linkProblem, TOKEN_RE } from "../lib/vendorLinks";
 import { transitionOrder, DECLINE_REASONS, type OrderStatus } from "../lib/orderMachine";
 import { runSideEffects } from "../lib/orderSideEffects";
 import { loadOrderSettings } from "../lib/orderSettings";
+import { recordError } from "../lib/health";
 import { foodSubtotal, vendorLines, type MenuInfo, type VendorLine } from "../lib/orderMessages";
 import { eatTime, localPhone, shortCode, tzs } from "../lib/smsText";
 
@@ -134,7 +138,8 @@ ${v.flash ? `<div class="flash">${esc(v.flash)}</div>` : ""}
 <div class="card"><table>${rows}<tr class="t"><td>Chakula</td><td class="r">${esc(tzs(foodSubtotal(v.lines)))}</td></tr></table></div>
 <div class="card">${v.pickup ? "Mteja atakuja kuchukua" : `Delivery${v.area ? `: ${esc(v.area)}` : ""}`}<br>
 Mteja: <a href="tel:${esc(v.customerPhone)}">${esc(v.customerPhone)}</a></div>
-${actions}`;
+${actions}
+<img src="/v/${esc(v.token)}/o.gif" width="1" height="1" alt="">`;
   return shell(`Oda #${code}`, body, v.status === "pending" ? 60 : undefined);
 }
 
@@ -152,7 +157,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 
 function html(c: Ctx, body: string, status = 200) {
@@ -165,10 +170,44 @@ async function loadLink(c: Ctx, token: string) {
   const db = dbFor(c.env);
   const link = await db.getDoc<Doc>(`vendor_links/${token}`);
   const problem = linkProblem(link, new Date());
-  return { db, link: link as { orderId: string; vendorId: string } | null, problem };
+  return { db, link: link as { orderId: string; vendorId: string; actedAt?: unknown } | null, problem };
 }
 
+type LinkTxDb = {
+  runTransaction<T>(fn: (tx: { get(p: string): Promise<Doc | null>; set(p: string, d: Doc): void }) => Promise<T>): Promise<T>;
+};
+
+/**
+ * Marks a real open of a link: firstOpenedAt (once), lastOpenedAt, opens.
+ * At most one write a minute per link (auto-refresh on pending pages is
+ * every 60 s). Returns whether it wrote. Exported for tests.
+ */
+export async function recordLinkOpen(db: LinkTxDb, token: string, now: Date): Promise<boolean> {
+  return db.runTransaction(async (tx) => {
+    const path = `vendor_links/${token}`;
+    const link = await tx.get(path);
+    if (!link) return false;
+    const last = toDate(link.lastOpenedAt);
+    if (last && now.getTime() - last.getTime() < 60_000) return false;
+    tx.set(path, { lastOpenedAt: now, opens: (Number(link.opens) || 0) + 1, ...(link.firstOpenedAt ? {} : { firstOpenedAt: now }) });
+    return true;
+  });
+}
+
+// 1x1 transparent GIF.
+const PIXEL = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (ch) => ch.charCodeAt(0));
+
 export const vendorLinkRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+vendorLinkRoutes.get("/v/:token/o.gif", async (c) => {
+  const token = c.req.param("token");
+  if (TOKEN_RE.test(token)) {
+    await recordLinkOpen(dbFor(c.env), token, new Date()).catch((e) => console.warn("[vendorLink] open record failed:", e));
+  }
+  return new Response(PIXEL, {
+    headers: { "Content-Type": "image/gif", "Cache-Control": "no-store, max-age=0", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" },
+  });
+});
 
 vendorLinkRoutes.get("/v/:token", async (c) => {
   const token = c.req.param("token");
@@ -206,6 +245,7 @@ vendorLinkRoutes.get("/v/:token", async (c) => {
     );
   } catch (e) {
     console.error("[vendorLink] GET failed:", e);
+    await recordError(c.env, "vendor_link_get");
     return html(c, renderProblemPage("error"), 500);
   }
 });
@@ -251,11 +291,16 @@ vendorLinkRoutes.post("/v/:token", async (c) => {
       if (e instanceof HttpError && (e.status === 409 || e.status === 403)) return back("moved");
       throw e;
     }
+    // Link metrics: when the vendor first acted through this link, and how.
+    await db!
+      .patchDoc(`vendor_links/${token}`, { lastActedAt: result.at, ...(link!.actedAt ? {} : { actedAt: result.at, action: parsed.to }) })
+      .catch((e) => console.warn("[vendorLink] act record failed:", e));
     const settings = await loadOrderSettings(db!);
     c.executionCtx.waitUntil(runSideEffects(c.env, db!, result, { smsEnabled: settings.linksEnabled, expireMin: settings.timeouts.expireMin }));
     return back(parsed.flash);
   } catch (e) {
     console.error("[vendorLink] POST failed:", e);
+    await recordError(c.env, "vendor_link_post");
     return back("error");
   }
 });

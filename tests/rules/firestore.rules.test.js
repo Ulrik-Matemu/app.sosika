@@ -242,12 +242,32 @@ describe("server-only order collections", () => {
     await assertSucceeds(getDoc(doc(admin(), "order_notifications/o1")));
   });
 
-  it("vendor link tokens are invisible to everyone, even the vendor and admins", async () => {
-    for (const db of [anon(), as("vendorUid"), admin()]) {
+  it("vendor link tokens: admins read, nobody else does, nobody writes", async () => {
+    for (const db of [anon(), as("vendorUid")]) {
       await assertFails(getDoc(doc(db, "vendor_links/Xk3fP9qL2a")));
+    }
+    await assertSucceeds(getDoc(doc(admin(), "vendor_links/Xk3fP9qL2a")));
+    for (const db of [anon(), as("vendorUid"), admin()]) {
       await assertFails(setDoc(doc(db, "vendor_links/AAAAAAAAAA"), { orderId: "o1", vendorId: "vendorUid" }));
     }
   });
+
+  it("admin telemetry is admin-read and server-written", async () => {
+    const paths = [
+      "sms_messages/msg_1",
+      "metrics_daily/2026-11-30",
+      "customer_stats/abc",
+      "system_health/worker",
+      "health_daily/2026-11-30",
+      "admin_audit/a1",
+    ];
+    await seed(Object.fromEntries(paths.map((p) => [p, { x: 1 }])));
+    for (const p of paths) {
+      await assertSucceeds(getDoc(doc(admin(), p)));
+      for (const db of [anon(), as("vendorUid"), as("riderUid")]) await assertFails(getDoc(doc(db, p)));
+      for (const db of [anon(), as("vendorUid"), admin()]) await assertFails(setDoc(doc(db, p), { x: 2 }));
+    }
+  }, 30_000);
 
   it("the order event log is admin-read, server-written", async () => {
     await assertFails(getDoc(doc(anon(), "order_events/o1_1_preparing")));

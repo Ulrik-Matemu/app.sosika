@@ -87,6 +87,7 @@ export function transitionFields(to: OrderStatus, actor: Actor, input: Transitio
         throw invalidArgument(`prepMinutes must be a whole number from ${PREP_MINUTES_MIN} to ${PREP_MINUTES_MAX}.`);
       }
       fields.acceptedAt = now;
+      fields.acceptedBy = actor.kind; // metrics: link vs dashboard vs admin
       fields.prepMinutes = prep;
       fields.readyBy = new Date(now.getTime() + prep * 60_000);
       break;
@@ -97,6 +98,7 @@ export function transitionFields(to: OrderStatus, actor: Actor, input: Transitio
         throw invalidArgument(`reason must be one of ${DECLINE_REASONS.join(", ")}.`);
       }
       fields.declinedAt = now;
+      fields.declinedBy = actor.kind;
       fields.declineReason = reason;
       break;
     }

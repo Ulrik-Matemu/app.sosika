@@ -9,6 +9,14 @@ export interface Env {
   SENDAFRICA_API_KEY: string;
   /** Approved SendAfrica sender ID, e.g. "SOSIKA". Empty = SendAfrica's default sender. */
   SMS_SENDER_ID?: string;
+  /** Secret SendAfrica shows when you register the delivery-report webhook (routes/smsWebhook.ts). */
+  SENDAFRICA_WEBHOOK_SECRET?: string;
+  /** PostHog personal API key (query:read) for the admin Web page (lib/posthogQuery.ts). */
+  POSTHOG_PERSONAL_API_KEY?: string;
+  /** PostHog project id (number in the PostHog URL). */
+  POSTHOG_PROJECT_ID?: string;
+  /** PostHog app host for the query API: https://us.posthog.com or https://eu.posthog.com. */
+  POSTHOG_HOST?: string;
   PLAY_SERVICE_ACCOUNT_KEY: string;
   FIRESTORE_SERVICE_ACCOUNT_KEY: string;
   /** Comma-separated CORS allowlist; empty = any origin. See lib/cors.ts. */

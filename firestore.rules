@@ -234,10 +234,42 @@ service cloud.firestore {
     }
 
     // Vendor order links (workers/src/lib/vendorLinks.ts). A token is the
-    // key to act on one order, so nobody reads these but the Worker; not
-    // even admins, who use the link from their ops SMS instead.
+    // key to act on one order. Admins may read them (link metrics, acting on
+    // a vendor's behalf, which the ops SMS already allows); only the Worker writes.
     match /vendor_links/{token} {
-      allow read, write: if false;
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Admin console telemetry, all written by the Worker only:
+    //   sms_messages     one record per SMS attempt + delivery reports
+    //   metrics_daily    nightly rollups (workers/src/scheduled/rollupMetrics.ts)
+    //   customer_stats   per-customer order days, keyed by a phone hash
+    //   system_health    heartbeats; health_daily: error counts per day
+    //   admin_audit      admin actions made through the Worker
+    match /sms_messages/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /metrics_daily/{day} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /customer_stats/{key} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /system_health/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /health_daily/{day} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /admin_audit/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Order audit log, written by the Worker's state machine

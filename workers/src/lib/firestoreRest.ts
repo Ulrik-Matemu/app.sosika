@@ -143,6 +143,48 @@ export interface FirestoreDoc<T = Record<string, unknown>> {
 /** Firestore aborted the transaction (lock contention); runTransaction retries these. */
 class TransactionAbortedError extends Error {}
 
+export type WhereOp = "==" | "<" | "<=" | ">" | ">=" | "in" | "array-contains";
+
+export interface WhereClause {
+  field: string;
+  op: WhereOp;
+  value: unknown;
+}
+
+export interface QueryOptions {
+  where?: WhereClause[];
+  orderBy?: { field: string; direction?: "asc" | "desc" }[];
+  limit?: number;
+  /** Only these fields come back (smaller responses; reads cost the same). */
+  select?: string[];
+}
+
+const OPS: Record<WhereOp, string> = {
+  "==": "EQUAL",
+  "<": "LESS_THAN",
+  "<=": "LESS_THAN_OR_EQUAL",
+  ">": "GREATER_THAN",
+  ">=": "GREATER_THAN_OR_EQUAL",
+  in: "IN",
+  "array-contains": "ARRAY_CONTAINS",
+};
+
+/** The REST `structuredQuery` for a top-level collection. Pure; exported for tests. */
+export function buildStructuredQuery(collectionId: string, opts: QueryOptions = {}): Record<string, unknown> {
+  const filters = (opts.where || []).map((w) => ({
+    fieldFilter: { field: { fieldPath: w.field }, op: OPS[w.op], value: encodeValue(w.value) },
+  }));
+  return {
+    from: [{ collectionId }],
+    ...(opts.select ? { select: { fields: opts.select.map((fieldPath) => ({ fieldPath })) } } : {}),
+    ...(filters.length > 0 ? { where: { compositeFilter: { op: "AND", filters } } } : {}),
+    ...(opts.orderBy?.length
+      ? { orderBy: opts.orderBy.map((o) => ({ field: { fieldPath: o.field }, direction: o.direction === "desc" ? "DESCENDING" : "ASCENDING" })) }
+      : {}),
+    ...(opts.limit ? { limit: opts.limit } : {}),
+  };
+}
+
 export class FirestoreClient {
   private base: string;
 
@@ -339,6 +381,44 @@ export class FirestoreClient {
         const id = doc.name.split("/").pop() as string;
         return { path: `${collectionId}/${id}`, id, data: decodeDocFields(doc.fields) as T };
       });
+  }
+
+  /** Structured query with any filters, ordering, limit and field selection. */
+  async runQuery<T = Record<string, unknown>>(collectionId: string, opts: QueryOptions = {}): Promise<FirestoreDoc<T>[]> {
+    const token = await this.token();
+    const resp = await fetch(`${this.root}:runQuery`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ structuredQuery: buildStructuredQuery(collectionId, opts) }),
+    });
+    if (!resp.ok) throw new Error(`Firestore runQuery(${collectionId}) failed: ${resp.status} ${await resp.text()}`);
+    const rows = (await resp.json()) as { document?: { name: string; fields?: Record<string, unknown> } }[];
+    return rows
+      .filter((r) => r.document)
+      .map((r) => {
+        const doc = r.document as { name: string; fields?: Record<string, unknown> };
+        const id = doc.name.split("/").pop() as string;
+        return { path: `${collectionId}/${id}`, id, data: decodeDocFields(doc.fields) as T };
+      });
+  }
+
+  /** COUNT() aggregation: the number of matching documents, billed as one read per 1000 matches. */
+  async count(collectionId: string, where: WhereClause[] = []): Promise<number> {
+    const token = await this.token();
+    const resp = await fetch(`${this.root}:runAggregationQuery`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        structuredAggregationQuery: {
+          structuredQuery: buildStructuredQuery(collectionId, { where }),
+          aggregations: [{ alias: "n", count: {} }],
+        },
+      }),
+    });
+    if (!resp.ok) throw new Error(`Firestore count(${collectionId}) failed: ${resp.status} ${await resp.text()}`);
+    const rows = (await resp.json()) as { result?: { aggregateFields?: Record<string, unknown> } }[];
+    const n = rows.find((r) => r.result)?.result?.aggregateFields?.n;
+    return Number(decodeValue(n)) || 0;
   }
 
   /**

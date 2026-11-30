@@ -20,7 +20,6 @@ import { Hono, type Context } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { FirestoreClient } from "../lib/firestoreRest";
 import { dbFor } from "../lib/db";
-import { sendSms } from "../lib/sms";
 import { normalizePhone } from "../lib/phone";
 import { invalidArgument, notFound, HttpError } from "../lib/errors";
 import { hourKey, reserveRateSlots, sendAndLog, SMS_HOURLY_CAPS, type PlannedSms, type Role, type TxLike } from "../lib/orderSms";
@@ -324,10 +323,16 @@ orderNotificationRoutes.post("/sendDeliveryCodeSms", async (c) => {
   });
   if ("blocker" in reserved) return c.json({ success: false, reason: reserved.blocker });
 
-  const r = await sendSms(
+  // Through sendAndLog so it lands in the order's SMS log and sms_messages
+  // like every other SMS (its own count/gap limits above replace the hourly cap).
+  const to = normalizePhone(reserved.phone).replace("+", "");
+  const sent = await sendAndLog(
     c.env,
-    normalizePhone(reserved.phone),
-    `Sosika: Namba ya kuthibitisha oda yako ni ${reserved.code}. Mpe rider wako AKIFIKA tu. Oda: ${orderId.slice(-6)}`
+    db,
+    orderId,
+    "delivery_code",
+    [{ role: "customer", to, bucket: `c_${to}`, message: `Sosika: Namba ya kuthibitisha oda yako ni ${reserved.code}. Mpe rider wako AKIFIKA tu. Oda: ${orderId.slice(-6)}` }],
+    now
   );
-  return c.json({ success: r.ok });
+  return c.json({ success: sent > 0 });
 });

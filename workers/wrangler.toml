@@ -27,10 +27,24 @@ PUBLIC_APP_URL = "https://app.sosika.co.tz"
 # the SendAfrica dashboard first; empty = SendAfrica's default "SENDAFRICA".
 SMS_SENDER_ID = ""
 
+# PostHog query API for the admin Web page (lib/posthogQuery.ts). Host is the
+# app host of your PostHog region: https://us.posthog.com or
+# https://eu.posthog.com. Project id is the number in your PostHog URL.
+# Empty = the Web page says "not configured". The key is a secret (below).
+POSTHOG_HOST = ""
+POSTHOG_PROJECT_ID = ""
+
+# Workers Logs in the Cloudflare dashboard (Workers -> sosika-api -> Logs).
+[observability]
+enabled = true
+head_sampling_rate = 1
+
 [triggers]
 # 03:00 UTC: daily recipes + photo-reward reconciliation.
-# Every minute: pending-order sweep (scheduled/sweepOrders.ts). It does
-# nothing until system_settings/global.vendorLinks.enabled is true.
+# Every minute: pending-order sweep (scheduled/sweepOrders.ts; it does
+# nothing until system_settings/global.vendorLinks.enabled is true) and the
+# health heartbeat. At 21:10 UTC (00:10 EAT) the same cron also finalises
+# yesterday's metrics and checks the SMS balance (index.ts).
 crons = ["0 3 * * *", "* * * * *"]
 
 # Per-IP abuse brakes (lib/rateLimit.ts). period must be 10 or 60 seconds.
@@ -48,6 +62,10 @@ simple = { limit = 20, period = 60 }
 # Secrets (set via `wrangler secret put <NAME>`, never written here):
 #   GEMINI_API_KEY
 #   SENDAFRICA_API_KEY   (SendAfrica dashboard -> Developer -> API Keys)
+#   SENDAFRICA_WEBHOOK_SECRET  (shown once when you register the delivery-report
+#                        webhook https://sosika-api.sosika-app.workers.dev/smsWebhook)
+#   POSTHOG_PERSONAL_API_KEY   (PostHog -> Settings -> Personal API keys,
+#                        scope: query read, this project only)
 #   PLAY_SERVICE_ACCOUNT_KEY
 #   FIRESTORE_SERVICE_ACCOUNT_KEY
 # For the dev env: `wrangler secret put <NAME> --env dev`, with a sosika-dev
@@ -63,6 +81,8 @@ ANDROID_PACKAGE_NAME = "app.sosika"
 ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 PUBLIC_APP_URL = "http://localhost:8787"
 SMS_SENDER_ID = ""
+POSTHOG_HOST = ""
+POSTHOG_PROJECT_ID = ""
 
 # No cron on dev: the daily recipe job calls Gemini and costs money.
 [env.dev.triggers]

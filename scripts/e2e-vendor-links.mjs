@@ -3,6 +3,7 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHash, createHmac } from "node:crypto";
 
 const [, , repo, W] = process.argv;
 const require = createRequire(join(repo, "scripts", "package.json"));
@@ -30,6 +31,9 @@ const check = (cond, msg) => {
   if (!cond) failures++;
 };
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const eatToday = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+const customerKey = (phone) => createHash("sha256").update(`tz:${phone.replace(/\D/g, "").slice(-9)}`).digest("hex");
 const rid = () => "e2e" + Array.from({ length: 17 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"[Math.floor(Math.random() * 56)]).join("");
 
 async function main() {
@@ -44,9 +48,12 @@ async function main() {
   const item4 = (await db.doc(`menuItems/${vendorId}_4`).get()).data();
 
   let phoneN = 10;
+  const orderIds = [];
   const mkOrder = async (minsAgo, opts = {}) => {
     const id = rid();
     const phone = `2557000000${phoneN++}`;
+    orderIds.push(id);
+    created.push(`customer_stats/${customerKey(phone)}`);
     const ts = admin.firestore.Timestamp.fromDate(new Date(Date.now() - minsAgo * 60000));
     const subtotal = 2 * item0.price + item4.price;
     await db.doc(`orders/${id}`).set({
@@ -91,11 +98,41 @@ async function main() {
   check(html.includes(`TZS ${(2 * item0.price + item4.price).toLocaleString("en-US")}`), "page shows food subtotal from menu prices");
   check(page.headers.get("x-frame-options") === "DENY" && page.headers.get("cache-control") === "no-store", "security headers present");
   check((await order(A)).status === "pending", "GET did not change the order");
+  check(html.includes(`<img src="/v/${tokenA}/o.gif"`), "page embeds the open pixel");
+  const px = await fetch(`${W}/v/${tokenA}/o.gif`);
+  check(px.status === 200 && px.headers.get("content-type") === "image/gif", "open pixel serves a GIF");
+  const lA = (await db.doc(`vendor_links/${tokenA}`).get()).data() || {};
+  check(!!lA.firstOpenedAt && lA.opens === 1, "pixel marked the link opened (opens=1)");
+  await fetch(`${W}/v/${tokenA}/o.gif`);
+  check(((await db.doc(`vendor_links/${tokenA}`).get()).data() || {}).opens === 1, "a second open within a minute isn't written");
 
   const acc = await fetch(`${W}/v/${tokenA}`, { method: "POST", body: new URLSearchParams({ action: "accept", prepMinutes: "20" }), redirect: "manual" });
   check(acc.status === 303 && acc.headers.get("location") === `/v/${tokenA}?m=accepted`, `POST accept -> 303 ${acc.headers.get("location")}`);
   const oA2 = await order(A);
   check(oA2.status === "preparing" && oA2.prepMinutes === 20 && oA2.sweepActive === false && !!oA2.readyBy, "order is preparing, ready-by set, left the sweep");
+  const lA2 = (await db.doc(`vendor_links/${tokenA}`).get()).data() || {};
+  check(!!lA2.actedAt && lA2.action === "preparing", "link records when and how the vendor acted");
+  check(oA2.acceptedBy === "vendor_link", "order records acceptedBy=vendor_link");
+  const smsA = (await db.collection("sms_messages").where("orderId", "==", A).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  check(smsA.length >= 3 && smsA.every((m) => m.status === "send_failed" && m.error === "no-api-key"), `every SMS attempt has an sms_messages record (${smsA.length})`);
+  check(smsA.every((m) => !String(JSON.stringify(m)).includes("7000000")), "sms_messages hold no full phone numbers");
+
+  // ---- delivery reports (signed webhook)
+  const hookSecret = vars.SENDAFRICA_WEBHOOK_SECRET;
+  check(!!hookSecret, "workers/.dev.vars has SENDAFRICA_WEBHOOK_SECRET");
+  const hook = (payload, secret = hookSecret) => {
+    const body = JSON.stringify(payload);
+    const sig = createHmac("sha256", secret || "x").update(body).digest("hex");
+    return fetch(`${W}/smsWebhook`, { method: "POST", headers: { "content-type": "application/json", "X-SendAfrica-Signature": sig }, body });
+  };
+  const custRec = smsA.find((m) => m.role === "customer" && m.key === "placed");
+  const bad = await hook({ event: "sms.delivered", message_id: custRec.id }, "wrong-secret");
+  check(bad.status === 401, "webhook with a bad signature -> 401");
+  const good = await hook({ event: "sms.delivered", message_id: custRec.id, status: "delivered", timestamp: Math.floor(Date.now() / 1000) });
+  check(good.status === 200, "signed delivered report -> 200");
+  check((await db.doc(`sms_messages/${custRec.id}`).get()).data().status === "delivered", "sms_messages record is now delivered");
+  const replay = await (await hook({ event: "sms.delivered", message_id: custRec.id })).json();
+  check(replay.applied === false, "a retried report is ignored");
   const ev = await db.collection("order_events").where("orderId", "==", A).get();
   ev.docs.forEach((d) => created.push(`order_events/${d.id}`));
   check(ev.size === 1 && ev.docs[0].data().actor.kind === "vendor_link", "one order_events record by vendor_link");
@@ -122,6 +159,18 @@ async function main() {
     const n = await notif(id);
     for (const t of Object.values(n.links || {})) created.push(`vendor_links/${t}`);
   }
+  // B's vendor SMS "fails" at SendAfrica: ops must be told while B is pending.
+  const vB = (await db.collection("sms_messages").where("orderId", "==", B).get()).docs.find((d) => d.data().role === "vendor");
+  const failed = await hook({ event: "sms.failed", message_id: vB?.id, status: "failed", error: "UnknownSubscriber" });
+  check(failed.status === 200, "signed failed report -> 200");
+  let opsKey = false;
+  for (let i = 0; i < 20 && !opsKey; i++) {
+    await sleep(500);
+    opsKey = Boolean((await notif(B)).sent?.[`ops_vsms_failed_${vendorId}`]);
+  }
+  check(opsKey, "failed vendor SMS -> ops alerted once (ops_vsms_failed)");
+  console.log("--- ops failed-SMS alert ---\n" + ((await notif(B)).sms || []).find((e) => String(e.key).startsWith("ops_vsms_failed"))?.text + "\n");
+
   const fire = () => fetch(`${W}/__scheduled?cron=${encodeURIComponent("* * * * *")}`).then((r) => r.status);
   check((await fire()) === 200, "triggered the minute cron");
   // The sweep keeps running after the trigger returns, over B, C and D in no
@@ -155,7 +204,32 @@ async function main() {
   check((nC2.sms || []).filter((e) => e.key === "cust_expired").length === 1, "second cron run: no duplicate expiry SMS");
   for (const id of [B, C, D]) (await db.collection("order_events").where("orderId", "==", id).get()).docs.forEach((d) => created.push(`order_events/${d.id}`));
 
+  const hb = (await db.doc("system_health/worker").get()).data() || {};
+  check(!!hb.sweepAt && typeof hb.sweepCounts?.checked === "number", "cron wrote the health heartbeat");
+
+  // ---- metrics rollup for today (emulator-only cron hook in workers/src/index.ts)
+  if (process.env.FIRESTORE_EMULATOR_HOST) {
+    const day = eatToday();
+    created.push(`metrics_daily/${day}`);
+    await fetch(`${W}/__scheduled?cron=e2e-rollup`);
+    let m;
+    for (let i = 0; i < 40 && !m; i++) {
+      await sleep(500);
+      m = (await db.doc(`metrics_daily/${day}`).get()).data();
+    }
+    check(!!m, `rollup wrote metrics_daily/${day}`);
+    check(m?.orders?.placed >= 4 && m?.orders?.byStatus?.expired >= 1, `metrics count today's orders (${m?.orders?.placed})`);
+    check(m?.links?.created >= 4 && m?.links?.opened >= 1 && m?.links?.acted >= 1, `link funnel ${JSON.stringify(m?.links)}`);
+    check(m?.sms?.delivered >= 1 && m?.sms?.failed >= 1, `SMS delivery counted (${m?.sms?.delivered} delivered, ${m?.sms?.failed} failed)`);
+    check(m?.response?.acceptedBy?.vendor_link >= 1 && m?.vendors?.[vendorId]?.orders >= 4, "response + per-vendor numbers present");
+    const cs = (await db.doc(`customer_stats/${customerKey("255700000010")}`).get()).data();
+    check(cs?.orders === 1 && cs?.firstDay === day, "customer_stats records the customer's day");
+  }
+
   // ---- restore + cleanup
+  for (const id of orderIds) {
+    for (const d of (await db.collection("sms_messages").where("orderId", "==", id).get()).docs) created.push(`sms_messages/${d.id}`);
+  }
   if (before.vendorLinks === undefined) await settingsRef.update({ vendorLinks: admin.firestore.FieldValue.delete() });
   else await settingsRef.set({ vendorLinks: before.vendorLinks }, { merge: true });
 }

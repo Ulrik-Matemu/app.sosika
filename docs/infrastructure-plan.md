@@ -475,3 +475,70 @@ Requested 2026-11-30 because of technical issues with Meseji. Only the Worker ch
 - **`npx wrangler tail`:** watch for `[sms] rejected (...)` and `[sms] unexpected response`.
 - **Credits:** SendAfrica dashboard balance, plus `smsCredits` per order. Expect about 4 credits per answered order and 6–7 per unanswered one.
 
+
+## A1 · `admin/telemetry`: server-side data for the new admin console (not deployed)
+
+First of four admin branches (A1 telemetry, A2 shell, A3 insights, A4 people); the full plan was approved 2026-11-30. A1 only collects and serves data; the screens come in A2 and A3. Deploy it first so history builds up.
+
+### What changed
+| Area | Change |
+|---|---|
+| SMS records | Every SMS attempt writes `sms_messages/{id}` in the same transaction as the per-order log. Fields: order, key, role, vendor, last 3 digits of the phone (no full number), segments, credits, status `accepted` / `send_failed`. The delivery-code SMS now goes through the same path. |
+| Delivery reports | New `POST /smsWebhook`. It checks the `X-SendAfrica-Signature` HMAC, sets `delivered` / `failed` with timestamps and latency, and ignores replays. If a vendor's new-order SMS fails while the order is pending, ops gets one SMS with the vendor's phone and the link. |
+| Vendor links | The link page embeds a 1×1 image. Browsers load it, preview bots don't, so it marks real opens on the link doc (`firstOpenedAt`, `lastOpenedAt`, `opens`, at most one write per minute). Acting through the link records `actedAt` and `action`. Orders now carry `acceptedBy` / `declinedBy` (`vendor_link` / `vendor` / `admin`). |
+| Metrics | `lib/metrics.ts` `computeDay()` covers orders, money, hours, response times, decline reasons, the SMS funnel, the link funnel, per-vendor numbers, top items, and new vs returning customers. Every night at 00:10 EAT it writes `metrics_daily/{day}` and `customer_stats/{phone hash}`. |
+| Health | The minute cron writes `system_health/worker` (heartbeat and last sweep counts). Errors are counted in `health_daily/{day}.errors.{tag}`. The SendAfrica balance is checked nightly, and ops gets an SMS when it's below `system_settings/global.alerts.smsBalanceMin` (default 200). Workers Logs is turned on (`[observability]`). |
+| Admin API | `POST /admin/metrics/today`, `/admin/web`, `/admin/smsBalance` and `/admin/rebuildMetrics {day}` are admin-only. Rebuilds are written to `admin_audit`. |
+| PostHog | SPA page views, JS error tracking and web vitals are on, and debug is only on in dev. `/admin` and `/v/` traffic is excluded. The Worker reads PostHog through HogQL with a personal key. |
+| Rules / indexes | Admins can read `sms_messages`, `metrics_daily`, `customer_stats`, `system_health`, `health_daily`, `admin_audit` and `vendor_links`; nobody can write them from a client. Three composite indexes were added for the console's queries. |
+
+**Tests:**
+- Worker: 92 pass (+20 in `test/telemetry.test.ts`).
+- Rules: 57 pass.
+- e2e: 51 checks pass on the emulator. They cover the pixel, the acted fields, SMS records, signed and unsigned webhooks, the failed-vendor-SMS ops alert, the heartbeat, and a real rollup run.
+
+### Deploy (in this order)
+1. **Merge:**
+   ```bash
+   git switch main
+   git merge --ff-only admin/telemetry
+   ```
+2. **Rules and indexes:**
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes --project sosika-6442a
+   ```
+   Wait until the new indexes show **Enabled** in the Firebase console.
+3. **Worker:**
+   ```bash
+   cd workers
+   npx wrangler whoami
+   npm ci && npm test && npx wrangler deploy
+   ```
+4. **Delivery reports.**
+   - In the SendAfrica developer portal, add the webhook `https://sosika-api.sosika-app.workers.dev/smsWebhook` for your API key, with events `sms.delivered` and `sms.failed`.
+   - Copy the secret it shows (it is shown only once), then:
+     ```bash
+     npx wrangler secret put SENDAFRICA_WEBHOOK_SECRET
+     ```
+   - Until this secret is set, the endpoint answers 503 and SendAfrica will retry.
+5. **PostHog** (optional until A3 ships the Web page):
+   - Create a personal API key (PostHog → Settings → Personal API keys) with `query:read` for this project only. Store it with `npx wrangler secret put POSTHOG_PERSONAL_API_KEY`.
+   - Set `POSTHOG_HOST` (`https://us.posthog.com` or `https://eu.posthog.com`, whichever region your project lives in) and `POSTHOG_PROJECT_ID` in the top `[vars]` of `wrangler.toml`, commit, and deploy again.
+6. **Frontend:** `git push origin main` (Netlify), for the PostHog settings.
+
+### Check it works
+- **Vendor link opens:** open any vendor link in a browser. Within a minute, `vendor_links/{token}` gets `firstOpenedAt`.
+- **SMS records:** a new order creates `sms_messages` docs. Once the webhook is set up they move to `delivered` within a few seconds to minutes.
+- **Heartbeat:** `system_health/worker.sweepAt` updates every minute.
+- **First rollup:** after 00:10 EAT, `metrics_daily/{yesterday}` exists.
+
+### Rollback
+`npx wrangler rollback` and/or Netlify's previous deploy. Every A1 write is additive and nothing customer-facing reads it. Rules can stay; they only add admin reads.
+
+### Cost
+- One extra write per SMS, plus one per delivery report.
+- At most one write a minute per opened link.
+- About 1,440 heartbeat writes a day.
+- The nightly rollup reads that day's orders, SMS and links, and writes one doc plus one per customer.
+- "Today" in the console reads only when an admin looks, with a 60 s cache.
+- PostHog: page views and web vitals add events; the free tier is 1M a month.

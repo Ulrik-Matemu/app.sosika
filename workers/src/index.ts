@@ -14,7 +14,13 @@ import { orderRoutes } from "./routes/orders";
 import { orderNotificationRoutes } from "./routes/orderNotifications";
 import { customerReadRoutes } from "./routes/customerReads";
 import { vendorLinkRoutes } from "./routes/vendorLinks";
+import { smsWebhookRoutes } from "./routes/smsWebhook";
+import { adminRoutes } from "./routes/admin";
 import { sweepOrders } from "./scheduled/sweepOrders";
+import { rebuildDay, rollupYesterday } from "./scheduled/rollupMetrics";
+import { dbFor } from "./lib/db";
+import { eatDay } from "./lib/metrics";
+import { checkSmsBalance, heartbeat, recordError } from "./lib/health";
 import { reconcilePhotoRewards } from "./scheduled/reconcilePhotoRewards";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -34,12 +40,19 @@ app.use("/photoSubmissionStatus", rateLimit("RL_NOTIFY", "reads"));
 // Vendor link page: requests arrive through the Netlify proxy, so the client
 // IP isn't reliable; key the brake on the token instead.
 app.use("/v/:token", rateLimit("RL_NOTIFY", "vlink", (c) => c.req.param("token") ?? "none"));
+app.use("/v/:token/o.gif", rateLimit("RL_NOTIFY", "vpixel", (c) => c.req.param("token") ?? "none"));
 
 app.onError((err, c) => {
   if (err instanceof HttpError) {
     return c.json({ error: err.code, message: err.message }, err.status as 400 | 401 | 403 | 404 | 409 | 500);
   }
   console.error("[unhandled]", err);
+  const counted = recordError(c.env, `route_${c.req.path.split("/")[1] || "root"}`);
+  try {
+    c.executionCtx.waitUntil(counted);
+  } catch {
+    /* no execution context (tests) */
+  }
   return c.json({ error: "internal", message: err.message }, 500);
 });
 
@@ -56,22 +69,50 @@ app.route("/", orderRoutes);
 app.route("/", orderNotificationRoutes);
 app.route("/", customerReadRoutes);
 app.route("/", vendorLinkRoutes);
+app.route("/", smsWebhookRoutes);
+app.route("/", adminRoutes);
 
 // Not exported: every export of the entry module is treated as a Worker
 // entrypoint by workerd, and a plain string export crashes the Worker on boot.
 const EVERY_MINUTE = "* * * * *";
+const isNightly = (d: Date) => d.getUTCHours() === 21 && d.getUTCMinutes() === 10;
 
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
     if (event.cron === EVERY_MINUTE) {
+      const now = new Date(event.scheduledTime || Date.now());
       ctx.waitUntil(
-        sweepOrders(env)
-          .then((r) => {
+        sweepOrders(env, now)
+          .then(async (r) => {
             if (r.remind || r.alert_ops || r.expire || r.errors) console.log("[sweepOrders]", JSON.stringify(r));
+            if (r.errors) await recordError(env, "sweep_order", r.errors);
+            await heartbeat(env, { sweepAt: now, sweepCounts: r });
           })
-          .catch((e) => console.error("[sweepOrders] failed:", e))
+          .catch(async (e) => {
+            console.error("[sweepOrders] failed:", e);
+            await recordError(env, "sweep");
+          })
       );
+      // 00:10 EAT (21:10 UTC): finalise yesterday's metrics, check SMS credit.
+      if (isNightly(now)) {
+        ctx.waitUntil(
+          rollupYesterday(env, now)
+            .then((r) => heartbeat(env, { rollupAt: now, rollupDay: r.day, rollupOrders: r.orders }))
+            .catch(async (e) => {
+              console.error("[rollupMetrics] failed:", e);
+              await recordError(env, "rollup");
+            })
+        );
+        ctx.waitUntil(checkSmsBalance(env, now).then(() => undefined));
+      }
+      return;
+    }
+
+    // e2e only (scripts/e2e-vendor-links.mjs): roll up today now. Needs the
+    // Firestore emulator, so it can never run in production.
+    if (event.cron === "e2e-rollup") {
+      if (env.FIRESTORE_EMULATOR_HOST) ctx.waitUntil(rebuildDay(dbFor(env), eatDay(new Date())).then(() => undefined));
       return;
     }
 

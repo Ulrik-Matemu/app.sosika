@@ -4,6 +4,10 @@ FIRESTORE_SERVICE_ACCOUNT_KEY={"type":"service_account","project_id":"sosika-dev
 # Leave SENDAFRICA_API_KEY empty: SMS are then logged (with their text) in
 # order_notifications instead of texting real phones.
 SENDAFRICA_API_KEY=
+# Any string; sign test webhooks with it (scripts/e2e-vendor-links.mjs does).
+SENDAFRICA_WEBHOOK_SECRET=dev-webhook-secret
+# Optional: admin Web page against PostHog (needs POSTHOG_HOST/PROJECT_ID vars).
+POSTHOG_PERSONAL_API_KEY=
 GEMINI_API_KEY=
 PLAY_SERVICE_ACCOUNT_KEY={}
 # Optional: run against the local Firestore emulator instead of sosika-dev

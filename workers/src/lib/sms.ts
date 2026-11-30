@@ -90,3 +90,52 @@ export async function sendSms(env: Env, to: string, message: string): Promise<Sm
     return { ok: false, error: timedOut ? "timeout" : e instanceof Error ? e.message.slice(0, 100) : String(e).slice(0, 100) };
   }
 }
+
+export interface SmsBalance {
+  ok: boolean;
+  /** Credits left, when the response had a recognisable number. */
+  balance: number | null;
+  /** First 300 chars of the response (the shape isn't documented yet). */
+  raw: string;
+  error?: string;
+}
+
+const SENDAFRICA_BALANCE_URL = "https://api.sendafrica.online/v1/credits/balance";
+
+/** Finds the balance in a response whose shape SendAfrica doesn't document. Exported for tests. */
+export function parseBalance(body: unknown): number | null {
+  const candidates: unknown[] = [];
+  const visit = (o: unknown) => {
+    if (!o || typeof o !== "object") return;
+    const r = o as Record<string, unknown>;
+    for (const k of ["balance", "credits", "credit_balance", "available", "remaining"]) candidates.push(r[k]);
+    if (r.data) visit(r.data);
+  };
+  visit(body);
+  for (const c of candidates) {
+    const n = typeof c === "number" ? c : typeof c === "string" && c.trim() !== "" ? Number(c) : NaN;
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+export async function fetchSmsBalance(env: Env): Promise<SmsBalance> {
+  if (!smsConfigured(env)) return { ok: false, balance: null, raw: "", error: "no-api-key" };
+  try {
+    const resp = await fetch(SENDAFRICA_BALANCE_URL, {
+      headers: { Accept: "application/json", "X-API-Key": env.SENDAFRICA_API_KEY },
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    const raw = (await resp.text().catch(() => "")).slice(0, 300);
+    if (!resp.ok) return { ok: false, balance: null, raw, error: `http-${resp.status}` };
+    let body: unknown = null;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      /* not JSON */
+    }
+    return { ok: true, balance: parseBalance(body), raw };
+  } catch (e) {
+    return { ok: false, balance: null, raw: "", error: e instanceof Error ? e.message.slice(0, 100) : String(e).slice(0, 100) };
+  }
+}
