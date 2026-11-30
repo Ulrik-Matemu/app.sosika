@@ -21,9 +21,13 @@ export default defineConfig({
       manifest: false,
       workbox: {
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // /v/* are vendor order pages served by the Worker through Netlify's
+        // proxy (public/_redirects). The service worker must not answer them
+        // with the SPA shell or cache them.
+        navigateFallbackDenylist: [/^\/v\//],
         runtimeCaching: [
           {
-            urlPattern: ({ request }) => request.destination === "document",
+            urlPattern: ({ request, url }) => request.destination === "document" && !url.pathname.startsWith("/v/"),
             handler: "NetworkFirst",
             options: {
               cacheName: "html-cache",

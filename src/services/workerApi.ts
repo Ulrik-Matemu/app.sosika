@@ -123,6 +123,17 @@ export function triggerReembed(itemId: string) {
   );
 }
 
+export type VendorOrderTarget = "preparing" | "declined" | "ready_for_pickup";
+export type DeclineReason = "sold_out" | "closed" | "other";
+
+/**
+ * Vendor dashboard accept / decline / ready. The server checks the move
+ * (workers/src/lib/orderMachine.ts), writes it, and tells the customer.
+ */
+export function transitionOrder(data: { orderId: string; to: VendorOrderTarget; prepMinutes?: number; reason?: DeclineReason }) {
+  return callWorker<{ success: boolean; status: string; readyBy: string | null }>("/transitionOrder", data, { auth: true });
+}
+
 export function notifyOrderStatus(orderId: string) {
   return callWorker<{ success: boolean; notified: boolean; reason?: string; devicesReached?: number; devicesFailed?: number }>(
     "/notifyOrderStatus",

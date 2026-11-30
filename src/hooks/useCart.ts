@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import emailjs from '@emailjs/browser';
 import Swal from 'sweetalert2';
 import { logEvent, analytics, db } from '../firebase';
@@ -263,9 +263,37 @@ export function useCart() {
     calculateTotals();
   }, [cart, userLocation, selectedDeliveryOption, platformConfig]);
 
+  // One restaurant per order: the vendor confirms the order from one SMS
+  // link and one rider picks it up from one place. Adding an item from a
+  // second vendor asks to start a new cart instead.
+  const cartRef = useRef(cart);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
+
   const addToCart = useCallback((item: MenuItem) => {
     if (!item.id || !item.price) {
       console.error("Item must have an id and price to be added to the cart");
+      return;
+    }
+    const current = cartRef.current;
+    const otherVendor = current.find(ci => ci.vendor_id && item.vendor_id && ci.vendor_id !== item.vendor_id);
+    if (otherVendor) {
+      void Swal.fire({
+        icon: 'question',
+        title: 'Start a new cart?',
+        text: 'Your cart has food from another restaurant. Each Sosika order comes from one restaurant. Clear your cart and add this item?',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, start new cart',
+        cancelButtonText: 'Keep my cart',
+        confirmButtonColor: '#00bfff',
+      }).then(result => {
+        if (result.isConfirmed) {
+          const fresh = [{ ...item, quantity: 1 }];
+          cartRef.current = fresh;
+          setCart(fresh);
+        }
+      });
       return;
     }
     setCart(prevCart => {

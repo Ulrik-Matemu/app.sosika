@@ -10,7 +10,7 @@ export interface OrderRecord {
   cart?: any[];
   vendor_name?: string;
   totalAmount: number;
-  status: "pending" | "preparing" | "ready_for_pickup" | "delivered" | "declined" | string;
+  status: "pending" | "preparing" | "ready_for_pickup" | "out_for_delivery" | "delivered" | "declined" | "expired" | "cancelled" | string;
   timestamp?: any;
   deliveryOption?: string;
   displayLocation?: string;
@@ -176,12 +176,10 @@ export const OrdersProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setOrders([]);
   };
 
-  const activeOrders = orders.filter(
-    (o) => o.status === "pending" || o.status === "preparing" || o.status === "ready_for_pickup"
+  const activeOrders = orders.filter((o) =>
+    ["pending", "preparing", "ready_for_pickup", "out_for_delivery"].includes(o.status)
   );
-  const pastOrders = orders.filter(
-    (o) => o.status === "delivered" || o.status === "declined"
-  );
+  const pastOrders = orders.filter((o) => ["delivered", "declined", "expired", "cancelled"].includes(o.status));
 
   return (
     <OrdersContext.Provider

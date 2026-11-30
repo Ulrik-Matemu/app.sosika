@@ -99,6 +99,7 @@ export default function OrdersPage() {
       case "preparing":
         return 2;
       case "ready_for_pickup":
+      case "out_for_delivery":
         return 3;
       case "delivered":
         return 4;
@@ -110,15 +111,21 @@ export default function OrdersPage() {
   const getStatusBadge = (status: string): { label: string; variant: "open" | "active" | "closed" | "neutral" } => {
     switch (status) {
       case "pending":
-        return { label: "Received", variant: "neutral" };
+        return { label: "Awaiting vendor", variant: "neutral" };
       case "preparing":
         return { label: "Preparing", variant: "active" };
       case "ready_for_pickup":
+        return { label: "Ready", variant: "active" };
+      case "out_for_delivery":
         return { label: "Out for delivery", variant: "active" };
       case "delivered":
         return { label: "Delivered", variant: "open" };
       case "declined":
         return { label: "Declined", variant: "closed" };
+      case "expired":
+        return { label: "No reply", variant: "closed" };
+      case "cancelled":
+        return { label: "Cancelled", variant: "closed" };
       default:
         return { label: status, variant: "neutral" };
     }
@@ -195,7 +202,7 @@ export default function OrdersPage() {
                           <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-accent-ink">
                             {statusMeta.label}
                           </span>
-                          <span className="font-mono text-xs text-content-tertiary">#{order.orderId.slice(-6)}</span>
+                          <span className="font-mono text-xs text-content-tertiary">#{order.orderId.slice(-5).toUpperCase()}</span>
                         </div>
                         <h3 className="text-[18px] font-bold tracking-[-0.015em] text-content mt-3">
                           {order.vendor_name || "Sosika Kitchen"}

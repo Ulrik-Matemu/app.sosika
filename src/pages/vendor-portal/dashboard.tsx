@@ -17,7 +17,9 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import { usePlayBilling } from "./usePlayBilling";
 import { uploadToCloudinary } from "../../services/cloudinary";
 import { triggerReembed } from "../../services/reembedMenuItem";
-import { notifyOrderStatus } from "../../services/workerApi";
+import { transitionOrder, type VendorOrderTarget, type DeclineReason } from "../../services/workerApi";
+import { OrderActionSheet, OrderTimer, type SheetState } from "./orderActions";
+import { shortOrderCode, statusLabel } from "./orderCodes";
 import { GoogleMap, Autocomplete } from "@react-google-maps/api";
 import { useMapLoader } from "../../services/map-provider";
 
@@ -1333,35 +1335,55 @@ function LiveOrdersView({
   const { toast } = useToast();
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  const updateOrderStatus = async (orderId: string, status: string) => {
+  const [sheet, setSheet] = useState<SheetState>(null);
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  // The server checks and applies the move (workers/src/lib/orderMachine.ts)
+  // and tells the customer; the order list updates through the live listener.
+  const updateOrderStatus = async (
+    orderId: string,
+    status: VendorOrderTarget,
+    opts: { prepMinutes?: number; reason?: DeclineReason } = {}
+  ) => {
     const orderToUpdate = orders.find(o => o.id === orderId);
     if (!orderToUpdate || !orderToUpdate.vendor_ids?.includes(vendorId)) {
       toast({ title: "Access Denied", description: "You are not authorized to update this order.", variant: "destructive" });
       return;
     }
+    setBusyOrderId(orderId);
     try {
-      const orderRef = doc(db, "orders", orderId);
-      const updates: any = { status };
-      if (status === "preparing") updates.acceptedAt = serverTimestamp();
-      if (status === "declined") updates.declinedAt = serverTimestamp();
-      // pickedUpAt / deliveredAt belong to the rider flow (set server-side);
-      // firestore.rules only let vendors move pending → preparing/declined
-      // and preparing → ready_for_pickup/declined.
-      if (status === "ready_for_pickup") updates.readyAt = serverTimestamp();
-
-      await updateDoc(orderRef, updates);
-      toast({ title: "Order Pipeline Synced", description: `Order status set to ${status}.` });
-      notifyOrderStatus(orderId).catch((err) => {
-        console.warn(`Failed to push order-status notification for ${orderId}:`, err);
+      await transitionOrder({ orderId, to: status, ...opts });
+      const done: Record<VendorOrderTarget, string> = {
+        preparing: `Accepted. The customer was told it's ready in ${opts.prepMinutes ?? 20} min.`,
+        declined: "Declined. The customer was told.",
+        ready_for_pickup: "Marked as ready.",
+      };
+      toast({ title: `Order ${shortOrderCode(orderId)}`, description: done[status] });
+      setSheet(null);
+    } catch (err: any) {
+      toast({
+        title: "Couldn't update the order",
+        description: err?.message || "Check your connection and try again.",
+        variant: "destructive",
       });
-    } catch (err) {
-      toast({ title: "Execution framework faulted", variant: "destructive" });
+    } finally {
+      setBusyOrderId(null);
     }
   };
 
+  const actionSheet = (
+    <OrderActionSheet
+      sheet={sheet}
+      busy={busyOrderId !== null}
+      onClose={() => setSheet(null)}
+      onAccept={(orderId, prepMinutes) => updateOrderStatus(orderId, "preparing", { prepMinutes })}
+      onDecline={(orderId, reason) => updateOrderStatus(orderId, "declined", { reason })}
+    />
+  );
+
   // Filter orders
   const activeOrders = orders.filter(o => o.status === "pending" || o.status === "preparing");
-  const pastOrders = orders.filter(o => o.status === "ready_for_pickup" || o.status === "delivered" || o.status === "declined");
+  const pastOrders = orders.filter(o => ["ready_for_pickup", "out_for_delivery", "delivered", "declined", "expired", "cancelled"].includes(o.status));
 
   // const isFree = vendorData?.subscription?.tier !== "premium";
 
@@ -1423,6 +1445,7 @@ function LiveOrdersView({
   if (posMode) {
     return (
       <div className="space-y-6 animate-in fade-in duration-200">
+        {actionSheet}
         {/* POS Sub-Header Control */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-zinc-900 text-white p-5 rounded-2xl shadow-lg">
           <div>
@@ -1463,7 +1486,7 @@ function LiveOrdersView({
                       <div className="flex justify-between items-center pb-3 border-b border-zinc-100 dark:border-zinc-800/50">
                         <div>
                           <span className="text-xs font-mono font-black text-zinc-400 dark:text-zinc-500">TICKET:</span>
-                          <span className="text-sm font-mono font-black text-zinc-900 dark:text-white ml-1">{order.orderId || order.id?.substring(0, 8)}</span>
+                          <span className="text-sm font-mono font-black text-zinc-900 dark:text-white ml-1">{shortOrderCode(order.id)}</span>
                         </div>
                         <div className="flex items-center gap-2.5">
                           <span className="text-xs font-bold font-mono text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
@@ -1473,10 +1496,12 @@ function LiveOrdersView({
                             order.status === "preparing" ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 animate-pulse" :
                               order.status === "declined" ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                             }`}>
-                            {order.status}
+                            {statusLabel(order.status)}
                           </span>
                         </div>
                       </div>
+
+                      <OrderTimer order={order} />
 
                       {/* Cart list */}
                       <div className="flex-1 space-y-2.5 py-2">
@@ -1556,13 +1581,13 @@ function LiveOrdersView({
                           {order.status === "pending" && (
                             <>
                               <button
-                                onClick={() => updateOrderStatus(order.id, "preparing")}
+                                onClick={() => setSheet({ orderId: order.id, kind: "accept" })}
                                 className="flex-1 bg-[#00bfff] text-black font-black text-sm h-14 rounded-xl hover:bg-[#00a8e6] transition-all active:scale-[0.97] cursor-pointer"
                               >
                                 Accept Ticket
                               </button>
                               <button
-                                onClick={() => updateOrderStatus(order.id, "declined")}
+                                onClick={() => setSheet({ orderId: order.id, kind: "decline" })}
                                 className="w-14 h-14 bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl flex items-center justify-center hover:bg-red-500/20 transition-all active:scale-[0.97] cursor-pointer"
                                 aria-label="Decline transaction request"
                               >
@@ -1573,6 +1598,7 @@ function LiveOrdersView({
                           {order.status === "preparing" && (
                             <button
                               onClick={() => updateOrderStatus(order.id, "ready_for_pickup")}
+                              disabled={busyOrderId === order.id}
                               className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-sm h-14 rounded-xl hover:opacity-90 transition-all active:scale-[0.97] cursor-pointer"
                             >
                               Ready for Dispatch
@@ -1596,6 +1622,7 @@ function LiveOrdersView({
      ========================================== */
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
+      {actionSheet}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white">Incoming Order Engine</h2>
@@ -1684,14 +1711,16 @@ function LiveOrdersView({
                   <div className="flex flex-col md:flex-row justify-between gap-4 items-start md:items-center">
                     <div className="space-y-2 w-full md:w-auto">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400">{order.orderId || order.id?.substring(0, 8)}</span>
+                        <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400">{shortOrderCode(order.id)}</span>
                         <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${order.status === "pending" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 animate-pulse" :
                           order.status === "preparing" ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 animate-pulse" :
                             order.status === "declined" ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                           }`}>
-                          {order.status}
+                          {statusLabel(order.status)}
                         </span>
                       </div>
+
+                      <OrderTimer order={order} />
 
                       <div className="space-y-1 bg-zinc-50 dark:bg-white/[0.01] p-3 rounded-lg border border-zinc-150 dark:border-white/[0.02]">
                         {myItems.map((item: any, i: number) => (
@@ -1712,13 +1741,13 @@ function LiveOrdersView({
                         {order.status === "pending" && (
                           <>
                             <button
-                              onClick={() => updateOrderStatus(order.id, "preparing")}
+                              onClick={() => setSheet({ orderId: order.id, kind: "accept" })}
                               className="flex-1 md:flex-initial bg-zinc-950 dark:bg-white text-white dark:text-black font-bold text-xs px-3.5 py-2.5 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-[0.98] cursor-pointer"
                             >
                               Accept Ticket
                             </button>
                             <button
-                              onClick={() => updateOrderStatus(order.id, "declined")}
+                              onClick={() => setSheet({ orderId: order.id, kind: "decline" })}
                               className="p-2 text-zinc-500 hover:text-red-650 bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200 dark:border-white/[0.05] rounded-lg transition-all cursor-pointer"
                               aria-label="Decline transaction request"
                             >
@@ -1729,6 +1758,7 @@ function LiveOrdersView({
                         {order.status === "preparing" && (
                           <button
                             onClick={() => updateOrderStatus(order.id, "ready_for_pickup")}
+                              disabled={busyOrderId === order.id}
                             className="w-full md:w-auto bg-[#00bfff] text-black font-bold text-xs px-4 py-2.5 rounded-lg transition-all active:scale-[0.98] cursor-pointer"
                           >
                             Ready for Dispatch
@@ -1832,11 +1862,11 @@ function LiveOrdersView({
                   <div key={order.id} className="bg-white dark:bg-white/[0.01] border border-zinc-150 dark:border-white/[0.03] rounded-xl p-4 flex flex-col sm:flex-row justify-between gap-3 items-start sm:items-center shadow-xs dark:shadow-none">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400">{order.orderId || order.id?.substring(0, 8)}</span>
+                        <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400">{shortOrderCode(order.id)}</span>
                         <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${order.status === "delivered" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
                           order.status === "ready_for_pickup" ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" : "bg-red-500/10 text-red-600 dark:text-red-400"
                           }`}>
-                          {order.status}
+                          {statusLabel(order.status)}
                         </span>
                       </div>
                       <div className="pl-1">

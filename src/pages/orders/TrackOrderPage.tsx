@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { toDateLoose } from "../vendor-portal/orderCodes";
 import { useParams, useNavigate } from "react-router-dom";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../../firebase";
@@ -24,7 +25,7 @@ interface OrderItem {
 interface OrderData {
   orderId: string;
   phone: string;
-  status: "pending" | "preparing" | "ready_for_pickup" | "delivered" | "declined";
+  status: "pending" | "preparing" | "ready_for_pickup" | "out_for_delivery" | "delivered" | "declined" | "expired" | "cancelled";
   totalAmount: number;
   subtotal: number;
   deliveryFee: number;
@@ -37,6 +38,7 @@ interface OrderData {
   paymentMethod?: string;
   walletDiscount?: number;
   cashPayable?: number;
+  readyBy?: unknown;
 }
 
 export default function TrackOrderPage() {
@@ -98,7 +100,7 @@ export default function TrackOrderPage() {
   };
 
   const getWhatsAppSupportUrl = () => {
-    const text = `Habari Sosika Support! Naomba msaada kuhusu oda yangu #${order?.orderId.slice(-6)} (ID: ${order?.orderId}).`;
+    const text = `Habari Sosika Support! Naomba msaada kuhusu oda yangu #${order?.orderId.slice(-5).toUpperCase()} (ID: ${order?.orderId}).`;
     return `https://wa.me/255760903468?text=${encodeURIComponent(text)}`;
   };
 
@@ -109,6 +111,7 @@ export default function TrackOrderPage() {
       case "preparing":
         return 1;
       case "ready_for_pickup":
+      case "out_for_delivery":
         return 2;
       case "delivered":
         return 3;
@@ -156,12 +159,26 @@ export default function TrackOrderPage() {
   }
 
   const currentStepIdx = getStepIndex(order.status);
-  const isDeclined = order.status === "declined";
+  // Declined, expired (vendor didn't answer in time) and cancelled all end
+  // the order; the customer is never charged (COD).
+  const isDeclined = ["declined", "expired", "cancelled"].includes(order.status);
+  const vendorLabel = order.vendor_name || "The vendor";
+  const closedCopy: Record<string, { title: string; desc: string }> = {
+    declined: { title: "Order declined.", desc: `${vendorLabel} couldn't take this order. You won't be charged.` },
+    expired: { title: "Order cancelled.", desc: `${vendorLabel} didn't respond in time, so we cancelled it. You won't be charged.` },
+    cancelled: { title: "Order cancelled.", desc: "This order was cancelled. You won't be charged." },
+  };
+  const readyByDate = toDateLoose(order.readyBy);
   const firstItem = order.cart?.[0];
 
   const STEPS = [
-    { title: "Confirmed", desc: "Order sent to vendor" },
-    { title: "Preparing", desc: "The kitchen is cooking" },
+    { title: "Sent to vendor", desc: `Waiting for ${vendorLabel} to confirm` },
+    {
+      title: "Preparing",
+      desc: readyByDate
+        ? `Ready by ${readyByDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+        : "The kitchen is cooking",
+    },
     { title: "Rider on the way", desc: "Out for delivery" },
     { title: "Delivered", desc: "Order completed" },
   ];
@@ -187,7 +204,7 @@ export default function TrackOrderPage() {
             {copiedId ? (
               <span className="text-emerald-ink">Copied</span>
             ) : (
-              <span>#{order.orderId.slice(-6)} ⧉</span>
+              <span>#{order.orderId.slice(-5).toUpperCase()} ⧉</span>
             )}
           </button>
         </div>
@@ -198,13 +215,21 @@ export default function TrackOrderPage() {
         <div>
           <h2 className="text-[28px] font-bold tracking-[-0.025em] leading-[1.15] text-content">
             {isDeclined
-              ? "Order declined."
-              : `${order.vendor_name || "The kitchen"} is ${STEPS[currentStepIdx]?.title.toLowerCase() === "confirmed" ? "getting your order" : STEPS[currentStepIdx]?.title.toLowerCase()}.`}
+              ? closedCopy[order.status]?.title
+              : ({
+                  pending: `Waiting for ${vendorLabel} to confirm.`,
+                  preparing: `${vendorLabel} is preparing your order.`,
+                  ready_for_pickup: order.deliveryOption === "pickup" ? "Your order is ready for pickup." : "Your order is ready.",
+                  out_for_delivery: "Your rider is on the way.",
+                  delivered: "Delivered. Enjoy!",
+                } as Record<string, string>)[order.status] ?? `${vendorLabel} has your order.`}
           </h2>
           <p className="text-[15px] text-content-muted mt-2">
             {isDeclined
-              ? "The vendor was unable to accept this order."
-              : STEPS[currentStepIdx]?.desc || "Real-time updates from the vendor"}
+              ? closedCopy[order.status]?.desc
+              : order.status === "pending"
+                ? "We'll text you as soon as they reply. If they don't answer in time, we cancel the order and you aren't charged."
+                : STEPS[currentStepIdx]?.desc || "Real-time updates from the vendor"}
           </p>
         </div>
 
