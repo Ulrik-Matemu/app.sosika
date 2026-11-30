@@ -10,6 +10,8 @@ export interface Env {
   FIRESTORE_SERVICE_ACCOUNT_KEY: string;
   /** Comma-separated CORS allowlist; empty = any origin. See lib/cors.ts. */
   ALLOWED_ORIGINS?: string;
+  /** Base URL for links in SMS (vendor order links). Prod: https://app.sosika.co.tz (Netlify proxies /v/* here). */
+  PUBLIC_APP_URL?: string;
   /** Rate limiters ([[ratelimits]] in wrangler.toml). Optional so tests run without them. */
   RL_EXPENSIVE?: RateLimitBinding;
   RL_NOTIFY?: RateLimitBinding;

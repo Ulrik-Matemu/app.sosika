@@ -24,3 +24,6 @@ export const invalidArgument = (message: string) => new HttpError(400, "invalid-
 export const notFound = (message: string) => new HttpError(404, "not-found", message);
 
 export const internal = (message: string) => new HttpError(500, "internal", message);
+
+/** The resource moved on since the caller looked (e.g. order no longer pending). */
+export const failedPrecondition = (message: string) => new HttpError(409, "failed-precondition", message);

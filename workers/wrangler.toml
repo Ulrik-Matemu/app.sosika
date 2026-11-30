@@ -19,8 +19,15 @@ ANDROID_PACKAGE_NAME = "app.sosika"
 # Android TWA are both served from app.sosika.co.tz (confirmed 2026-11-28).
 ALLOWED_ORIGINS = "https://app.sosika.co.tz"
 
+# Base URL for links inside SMS. Netlify proxies app.sosika.co.tz/v/* to this
+# Worker (public/_redirects), so vendor links stay on the app's own domain.
+PUBLIC_APP_URL = "https://app.sosika.co.tz"
+
 [triggers]
-crons = ["0 3 * * *"]
+# 03:00 UTC: daily recipes + photo-reward reconciliation.
+# Every minute: pending-order sweep (scheduled/sweepOrders.ts). It does
+# nothing until system_settings/global.vendorLinks.enabled is true.
+crons = ["0 3 * * *", "* * * * *"]
 
 # Per-IP abuse brakes (lib/rateLimit.ts). period must be 10 or 60 seconds.
 # namespace_id is any account-unique integer string.
@@ -50,6 +57,7 @@ name = "sosika-api-dev"
 FIREBASE_PROJECT_ID = "sosika-dev"
 ANDROID_PACKAGE_NAME = "app.sosika"
 ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
+PUBLIC_APP_URL = "http://localhost:8787"
 
 # No cron on dev: the daily recipe job calls Gemini and costs money.
 [env.dev.triggers]

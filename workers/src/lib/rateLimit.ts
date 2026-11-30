@@ -10,7 +10,7 @@
  * When the binding is missing (unit tests, or an env that doesn't declare it),
  * requests pass through.
  */
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { Env, Variables } from "./env";
 
 export interface RateLimitBinding {
@@ -19,15 +19,17 @@ export interface RateLimitBinding {
 
 type LimiterName = "RL_EXPENSIVE" | "RL_NOTIFY";
 
+/** `keyOf` overrides the default per-IP key (e.g. per token behind a proxy). */
 export function rateLimit(
   binding: LimiterName,
-  bucket: string
+  bucket: string,
+  keyOf?: (c: Context<{ Bindings: Env; Variables: Variables }>) => string
 ): MiddlewareHandler<{ Bindings: Env; Variables: Variables }> {
   return async (c, next) => {
     const limiter = c.env[binding] as RateLimitBinding | undefined;
     if (limiter) {
-      const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-      const { success } = await limiter.limit({ key: `${bucket}:${ip}` });
+      const key = keyOf ? keyOf(c) : (c.req.header("cf-connecting-ip") ?? "unknown");
+      const { success } = await limiter.limit({ key: `${bucket}:${key}` });
       if (!success) {
         return c.json({ error: "resource-exhausted", message: "Too many requests. Try again in a minute." }, 429);
       }

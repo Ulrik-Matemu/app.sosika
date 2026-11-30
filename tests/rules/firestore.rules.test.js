@@ -223,6 +223,8 @@ describe("server-only order collections", () => {
       "order_secrets/o1": { deliveryCode: "1234" },
       "order_notifications/o1": { smsSent: 2 },
       "sms_rate/admin_2026112110": { count: 3 },
+      "vendor_links/Xk3fP9qL2a": { orderId: "o1", vendorId: "vendorUid" },
+      "order_events/o1_1_preparing": { from: "pending", to: "preparing" },
     })
   );
 
@@ -238,6 +240,20 @@ describe("server-only order collections", () => {
     await assertFails(setDoc(doc(anon(), "sms_rate/admin_2026112110"), { count: 0 }));
     await assertFails(getDoc(doc(anon(), "order_notifications/o1")));
     await assertSucceeds(getDoc(doc(admin(), "order_notifications/o1")));
+  });
+
+  it("vendor link tokens are invisible to everyone, even the vendor and admins", async () => {
+    for (const db of [anon(), as("vendorUid"), admin()]) {
+      await assertFails(getDoc(doc(db, "vendor_links/Xk3fP9qL2a")));
+      await assertFails(setDoc(doc(db, "vendor_links/AAAAAAAAAA"), { orderId: "o1", vendorId: "vendorUid" }));
+    }
+  });
+
+  it("the order event log is admin-read, server-written", async () => {
+    await assertFails(getDoc(doc(anon(), "order_events/o1_1_preparing")));
+    await assertFails(getDoc(doc(as("vendorUid"), "order_events/o1_1_preparing")));
+    await assertSucceeds(getDoc(doc(admin(), "order_events/o1_1_preparing")));
+    await assertFails(setDoc(doc(admin(), "order_events/o1_2_ready"), { to: "ready_for_pickup" }));
   });
 });
 

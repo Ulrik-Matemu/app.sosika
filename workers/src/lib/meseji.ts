@@ -19,6 +19,9 @@ export interface SmsResult {
 export async function sendSms(env: Env, to: string, message: string): Promise<SmsResult> {
   const contacts = to.replace(/\D/g, "");
   if (!contacts) return { ok: false, error: "no-recipient" };
+  // No key configured (dev / tests): don't call Meseji at all. The caller logs
+  // the text instead (lib/orderSms.ts), so nothing reaches a real phone.
+  if (!env.MESEJI_API_KEY) return { ok: false, error: "no-api-key" };
   try {
     const resp = await fetch(MESEJI_API_URL, {
       method: "POST",

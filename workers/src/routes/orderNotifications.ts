@@ -20,16 +20,20 @@ import { Hono, type Context } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { FirestoreClient } from "../lib/firestoreRest";
 import { dbFor } from "../lib/db";
-import { sendSms, type SmsResult } from "../lib/meseji";
+import { sendSms } from "../lib/meseji";
 import { normalizePhone } from "../lib/phone";
 import { invalidArgument, notFound, HttpError } from "../lib/errors";
+import { hourKey, reserveRateSlots, sendAndLog, SMS_HOURLY_CAPS, type PlannedSms, type Role, type TxLike } from "../lib/orderSms";
+import { linkDoc, linkUrl, newToken } from "../lib/vendorLinks";
+import { loadOrderSettings } from "../lib/orderSettings";
+import { opsNoPhoneLine, vendorLines, vendorPlacedSms, type MenuInfo } from "../lib/orderMessages";
+import { shortCode } from "../lib/smsText";
+import { ADMIN_OPS_PHONE } from "../lib/opsPhone";
 
 type Doc = Record<string, unknown>;
 
-export const ADMIN_OPS_PHONE = "255778903468";
+export { ADMIN_OPS_PHONE };
 
-/** Max SMS per recipient bucket per clock hour. */
-export const SMS_HOURLY_CAPS = { customer: 5, admin: 40, vendor: 20 } as const;
 /** An order older than this can't trigger its "placed" SMS (stops replay of old order ids). */
 export const PLACED_NOTICE_MAX_AGE_MIN = 15;
 export const DELIVERY_CODE_SMS_MAX = 2;
@@ -37,13 +41,9 @@ export const DELIVERY_CODE_SMS_GAP_MIN = 5;
 
 const DELIVERY_CODE_LIVE = new Set(["preparing", "ready_for_pickup", "out_for_delivery"]);
 
-export type Role = "customer" | "admin" | "vendor";
-export interface PlannedSms {
-  role: Role;
-  to: string;
-  bucket: string;
-  message: string;
-}
+// Re-exported for existing callers/tests; defined in lib/orderSms.ts.
+export { SMS_HOURLY_CAPS, hourKey };
+export type { Role, PlannedSms };
 
 const clean = (s: unknown, max: number) =>
   String(s ?? "")
@@ -53,9 +53,6 @@ const clean = (s: unknown, max: number) =>
 
 const tzs = (n: unknown) => `TZS ${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
 
-export function hourKey(now: Date): string {
-  return now.toISOString().slice(0, 13).replace(/\D/g, ""); // yyyymmddhh (UTC)
-}
 
 /** Why an order may not (or may) trigger its placed-notice right now. */
 export function placedNoticeBlocker(order: Doc | null, now: Date): string | null {
@@ -85,8 +82,9 @@ export function vendorInfo(id: string, v: Doc | null): VendorInfo | null {
     id,
     name: clean(v.name || listing.name || "Vendor", 60),
     phone: String(v.phone || listing.phone || authInfo.phone_number || ""),
-    // Unchanged from the old client-side behaviour: only premium / SMS-feature
-    // vendors get an SMS. Phase 3 (magic links) sends to every vendor.
+    // Before V1 (vendorLinks.enabled = false) only premium / SMS-feature
+    // vendors get an SMS. With links on, every vendor with a phone does; see
+    // composePlacedMessages.
     smsEnabled: sub.tier === "premium" || features.sms_notifications === true,
   };
 }
@@ -97,7 +95,20 @@ export function vendorInfo(id: string, v: Doc | null): VendorInfo | null {
  * copy, so no client-chosen text reaches a third party's phone except the
  * truncated delivery-area label vendors and ops need.
  */
-export function composePlacedMessages(orderId: string, order: Doc, vendors: VendorInfo[], itemNames: Map<string, string>): PlannedSms[] {
+export interface PlacedLinks {
+  /** vendorId -> link URL. Present only when vendorLinks.enabled. */
+  urls: Map<string, string>;
+  /** itemId -> name/price from menuItems, for the vendor's own lines and subtotal. */
+  menu: Map<string, MenuInfo>;
+}
+
+export function composePlacedMessages(
+  orderId: string,
+  order: Doc,
+  vendors: VendorInfo[],
+  itemNames: Map<string, string>,
+  links?: PlacedLinks
+): PlannedSms[] {
   const cart = (Array.isArray(order.cart) ? order.cart : []) as Doc[];
   const lineFor = (i: Doc) => `${Math.min(99, Math.max(1, Math.round(Number(i.quantity) || 1)))}x ${itemNames.get(String(i.id)) || "item"}`;
   const items = (list: Doc[]) => clean(list.map(lineFor).join(", "), 200);
@@ -110,11 +121,15 @@ export function composePlacedMessages(orderId: string, order: Doc, vendors: Vend
 
   const out: PlannedSms[] = [];
 
+  const v1 = links !== undefined && !isBiryani;
+  const noPhoneLines = v1
+    ? vendors.filter((v) => !v.phone && links.urls.has(v.id)).map((v) => "\n" + opsNoPhoneLine(v.name, links.urls.get(v.id)!))
+    : [];
   out.push({
     role: "admin",
     to: ADMIN_OPS_PHONE,
     bucket: "admin",
-    message: `${isBiryani ? `New Friday Biryani ${isPreOrder ? "Pre-Order" : "Order"}!` : "New Sosika Order!"}\nOrder ID: ${orderId}\nVendor: ${vendorNames}\nItems: ${items(cart)}\nTotal: ${total}\nCustomer: +${customerPhone}\nLocation: ${area}`,
+    message: `${isBiryani ? `New Friday Biryani ${isPreOrder ? "Pre-Order" : "Order"}!` : "New Sosika Order!"}\nOrder ID: ${orderId}${v1 ? ` (#${shortCode(orderId)})` : ""}\nVendor: ${vendorNames}\nItems: ${items(cart)}\nTotal: ${total}\nCustomer: +${customerPhone}\nLocation: ${area}${noPhoneLines.join("")}`,
   });
 
   if (/^255\d{9}$/.test(customerPhone)) {
@@ -122,11 +137,24 @@ export function composePlacedMessages(orderId: string, order: Doc, vendors: Vend
       ? isPreOrder
         ? `Habari! Pre-order yako ya Friday Biryani imepokelewa kwa ufanisi.\nOda ID: ${orderId}\nJumla: ${total}\nSiku ya Delivery: Ijumaa (${clean(order.scheduledForDate, 10)}). Ahsante!`
         : `Habari! Oda yako ya Friday Biryani imepokelewa kwa ufanisi.\nOda ID: ${orderId}\nJumla: ${total}\nTunaiandaa sasa hivi. Ahsante!`
-      : `Habari! Oda yako ya Sosika imepokelewa kwa ufanisi.\nOda ID: ${orderId}\nJumla: ${total}\nTunakujulisha punde itakapothibitishwa. Ahsante!`;
+      : v1
+        ? `Habari! Oda yako ya Sosika #${shortCode(orderId)} imetumwa kwa ${vendorNames}.\nJumla: ${total}\nTutakujulisha kwa SMS wakiithibitisha. Ahsante!`
+        : `Habari! Oda yako ya Sosika imepokelewa kwa ufanisi.\nOda ID: ${orderId}\nJumla: ${total}\nTunakujulisha punde itakapothibitishwa. Ahsante!`;
     out.push({ role: "customer", to: customerPhone, bucket: `c_${customerPhone}`, message });
   }
 
   for (const v of vendors) {
+    if (v1) {
+      const url = links.urls.get(v.id);
+      if (!v.phone || !url) continue;
+      out.push({
+        role: "vendor",
+        to: normalizePhone(v.phone).replace("+", ""),
+        bucket: `v_${v.id}`,
+        message: vendorPlacedSms(orderId, order, vendorLines(order, v.id, links.menu), url),
+      });
+      continue;
+    }
     if (!v.smsEnabled || !v.phone) continue;
     const own = cart.filter((i) => i.vendor_id === v.id);
     out.push({
@@ -139,41 +167,34 @@ export function composePlacedMessages(orderId: string, order: Doc, vendors: Vend
   return out;
 }
 
-const capFor = (bucket: string) =>
-  bucket === "admin" ? SMS_HOURLY_CAPS.admin : bucket.startsWith("v_") ? SMS_HOURLY_CAPS.vendor : SMS_HOURLY_CAPS.customer;
-
-interface TxLike {
-  get(path: string): Promise<Doc | null>;
-  set(path: string, data: Doc): void;
-}
-
 /**
  * Claims the once-per-order marker and reserves hourly rate-limit slots, in
  * one transaction. Returns the subset of planned messages allowed to go out,
- * or null if this order was already notified.
+ * or null if this order was already notified. `extraWrites` (V1: the vendor
+ * link docs and the order's sweep fields) commit in the same transaction, so
+ * they exist only if this call won the marker.
  */
-export async function reservePlacedNotice(tx: TxLike, orderId: string, planned: PlannedSms[], now: Date): Promise<PlannedSms[] | null> {
+export async function reservePlacedNotice(
+  tx: TxLike,
+  orderId: string,
+  planned: PlannedSms[],
+  now: Date,
+  extraWrites: [string, Doc][] = [],
+  markerExtra: Doc = {}
+): Promise<PlannedSms[] | null> {
   const markerPath = `order_notifications/${orderId}`;
-  if (await tx.get(markerPath)) return null;
+  const marker = await tx.get(markerPath);
+  if (marker && marker.placedNoticeAt) return null;
 
-  const hour = hourKey(now);
-  const allowed: PlannedSms[] = [];
-  const counts = new Map<string, number>();
-  for (const sms of planned) {
-    const path = `sms_rate/${sms.bucket}_${hour}`;
-    if (!counts.has(path)) counts.set(path, Number((await tx.get(path))?.count) || 0);
-    const n = counts.get(path)!;
-    if (n >= capFor(sms.bucket)) continue;
-    counts.set(path, n + 1);
-    allowed.push(sms);
-  }
-  for (const [path, count] of counts) tx.set(path, { count, hour, updatedAt: now });
+  const allowed = await reserveRateSlots(tx, planned, now);
   tx.set(markerPath, {
     orderId,
     placedNoticeAt: now,
     planned: planned.length,
     throttled: planned.length - allowed.length,
+    ...markerExtra,
   });
+  for (const [path, data] of extraWrites) tx.set(path, data);
   return allowed;
 }
 
@@ -188,9 +209,6 @@ export function deliveryCodeOf(order: Doc | null, secrets: Doc | null): string |
   return code || null;
 }
 
-async function sendAll(env: Env, list: PlannedSms[]): Promise<(PlannedSms & SmsResult)[]> {
-  return Promise.all(list.map(async (s) => ({ ...s, ...(await sendSms(env, s.to, s.message)) })));
-}
 
 export const orderNotificationRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -218,27 +236,51 @@ async function handleOrderPlaced(c: Context<{ Bindings: Env; Variables: Variable
   const cart = (Array.isArray(order!.cart) ? (order!.cart as Doc[]) : []).slice(0, 50);
   const itemIds = [...new Set(cart.map((i) => String(i.id || "")).filter((id) => /^[A-Za-z0-9_-]{1,100}$/.test(id)))];
 
-  const [vendorDocs, itemDocs] = await Promise.all([
+  const [vendorDocs, itemDocs, settings] = await Promise.all([
     db.batchGet(vendorIds.map((id) => `vendors/${id}`)),
     db.batchGet(itemIds.map((id) => `menuItems/${id}`)),
+    loadOrderSettings(db),
   ]);
   const vendors = vendorIds.map((id, i) => vendorInfo(id, vendorDocs[i])).filter((v): v is VendorInfo => v !== null);
   const itemNames = new Map(itemIds.map((id, i) => [id, clean(itemDocs[i]?.name, 40)] as const).filter(([, n]) => n));
 
-  const planned = composePlacedMessages(orderId, order!, vendors, itemNames);
-  const allowed = await db.runTransaction((tx) => reservePlacedNotice(tx, orderId, planned, now));
+  // V1 (vendorLinks.enabled): one link per vendor, the order joins the
+  // pending sweep. Biryani orders stay on the old flow (ops handles them).
+  const useLinks = settings.linksEnabled && typeof order!.scheduledForDate !== "string";
+  let links: PlacedLinks | undefined;
+  const extraWrites: [string, Doc][] = [];
+  const markerExtra: Doc = {};
+  if (useLinks) {
+    const urls = new Map<string, string>();
+    const tokens: Record<string, string> = {};
+    for (const v of vendors) {
+      const token = newToken();
+      tokens[v.id] = token;
+      urls.set(v.id, linkUrl(c.env, token));
+      extraWrites.push([`vendor_links/${token}`, { ...linkDoc(orderId, v.id, now) }]);
+    }
+    const menu = new Map<string, MenuInfo>(
+      itemIds.map((id, i) => [id, { name: clean(itemDocs[i]?.name, 40), price: Number(itemDocs[i]?.price) || 0 }] as const)
+    );
+    links = { urls, menu };
+    markerExtra.links = tokens;
+    extraWrites.push([
+      `orders/${orderId}`,
+      {
+        sweepActive: true,
+        sweepLevel: 0,
+        vendorDeadlineAt: new Date(now.getTime() + settings.timeouts.expireMin * 60_000),
+      },
+    ]);
+  }
+
+  const planned = composePlacedMessages(orderId, order!, vendors, itemNames, links);
+  const allowed = await db.runTransaction((tx) => reservePlacedNotice(tx, orderId, planned, now, extraWrites, markerExtra));
   if (allowed === null) return c.json({ success: true, sent: 0, reason: "already-notified" });
 
-  const results = await sendAll(c.env, allowed);
-  // Per-order SMS log: the seed of the per-order SMS cost tracking (Phase 3).
-  await db
-    .patchDoc(`order_notifications/${orderId}`, {
-      sms: results.map((r) => ({ role: r.role, ok: r.ok, error: r.error || null, segments: Math.ceil(r.message.length / 160) })),
-      smsSent: results.filter((r) => r.ok).length,
-    })
-    .catch((e) => console.warn("[orderPlaced] log write failed:", e));
-
-  return c.json({ success: true, sent: results.filter((r) => r.ok).length });
+  // Per-order SMS log (role, ok, segments): the per-order SMS cost record.
+  const sent = await sendAndLog(c.env, db, orderId, "placed", allowed, now);
+  return c.json({ success: true, sent });
 }
 
 orderNotificationRoutes.post("/orderDeliveryCode", async (c) => {

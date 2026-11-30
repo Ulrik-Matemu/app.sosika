@@ -1,54 +1,66 @@
 /**
- * Order status push notifications. The order status write itself still
- * happens client-side (vendor dashboard / admin console — Firestore rules
- * already gate who can write it); this endpoint only re-reads the order
- * fresh and pushes to the customer, so a stale or forged request body can't
- * spoof a status update or leak an order to the wrong recipient.
+ * Order status endpoints for signed-in vendors and admins.
+ *
+ *  - POST /transitionOrder {orderId, to, prepMinutes?, reason?}
+ *      The vendor dashboard's accept / decline / ready buttons. Runs the
+ *      server state machine (lib/orderMachine.ts), then the customer push and
+ *      SMS (lib/orderSideEffects.ts).
+ *  - POST /notifyOrderStatus {orderId}
+ *      Legacy: push-only, after a client-side status write. Still used by the
+ *      admin console and by vendor dashboards cached before /transitionOrder.
  */
 import { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
-import { firestoreServiceAccount } from "../lib/env";
-import { FirestoreClient } from "../lib/firestoreRest";
+import { dbFor } from "../lib/db";
 import { sendPushToOrderCustomer } from "../lib/fcm";
 import { requireAuth } from "../lib/adminGuard";
 import { invalidArgument, permissionDenied } from "../lib/errors";
-
-const STATUS_MESSAGES: Record<string, (vendorName: string) => { title: string; body: string }> = {
-  preparing: (vendorName) => ({
-    title: "Order accepted!",
-    body: `${vendorName} is preparing your order now.`,
-  }),
-  ready_for_pickup: (vendorName) => ({
-    title: "Order ready!",
-    body: `Your order from ${vendorName} is ready and on its way.`,
-  }),
-  delivered: (vendorName) => ({
-    title: "Order delivered!",
-    body: `Enjoy your meal from ${vendorName}. Bon appétit!`,
-  }),
-  declined: (vendorName) => ({
-    title: "Order declined",
-    body: `Sorry, ${vendorName} was unable to accept your order. Any payment will be refunded.`,
-  }),
-};
+import { transitionOrder, type Actor, type OrderStatus } from "../lib/orderMachine";
+import { runSideEffects, STATUS_MESSAGES } from "../lib/orderSideEffects";
+import { loadOrderSettings } from "../lib/orderSettings";
 
 export const orderRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const DASHBOARD_TARGETS: OrderStatus[] = ["preparing", "declined", "ready_for_pickup", "cancelled"];
+
+orderRoutes.post("/transitionOrder", requireAuth, async (c) => {
+  const body = await c.req.json<{ orderId?: string; to?: string; prepMinutes?: number; reason?: string }>();
+  if (!body.orderId || !/^[A-Za-z0-9]{10,40}$/.test(body.orderId)) throw invalidArgument("A valid orderId is required.");
+  if (!body.to || !DASHBOARD_TARGETS.includes(body.to as OrderStatus)) throw invalidArgument("Unsupported target status.");
+
+  const user = c.get("user")!;
+  const actor: Actor = user.admin ? { kind: "admin", uid: user.uid } : { kind: "vendor", uid: user.uid };
+
+  const db = dbFor(c.env);
+  const result = await transitionOrder(db, body.orderId, body.to as OrderStatus, actor, {
+    prepMinutes: body.prepMinutes,
+    reason: body.reason,
+  });
+  const settings = await loadOrderSettings(db);
+  c.executionCtx.waitUntil(runSideEffects(c.env, db, result, { smsEnabled: settings.linksEnabled, expireMin: settings.timeouts.expireMin }));
+
+  return c.json({
+    success: true,
+    status: result.to,
+    readyBy: result.order.readyBy instanceof Date ? result.order.readyBy.toISOString() : result.order.readyBy ?? null,
+  });
+});
 
 orderRoutes.post("/notifyOrderStatus", requireAuth, async (c) => {
   const body = await c.req.json<{ orderId?: string }>();
   if (!body.orderId) throw invalidArgument("orderId is required.");
 
-  const db = new FirestoreClient(c.env.FIREBASE_PROJECT_ID, firestoreServiceAccount(c.env));
-  const order = await db.getDoc<{ status?: string; phone?: string; pushToken?: string; vendor_name?: string; vendor_ids?: string[] }>(`orders/${body.orderId}`);
+  const db = dbFor(c.env);
+  const order = await db.getDoc<Record<string, unknown>>(`orders/${body.orderId}`);
   if (!order) return c.json({ success: true, notified: false, reason: "Order not found." });
 
   const user = c.get("user")!;
-  const isOwningVendor = Array.isArray(order.vendor_ids) && order.vendor_ids.includes(user.uid);
+  const isOwningVendor = Array.isArray(order.vendor_ids) && (order.vendor_ids as unknown[]).includes(user.uid);
   if (!user.admin && !isOwningVendor) {
     throw permissionDenied("You are not authorized to notify about this order.");
   }
 
-  const status = order.status || "";
+  const status = String(order.status || "");
   const compose = STATUS_MESSAGES[status];
   if (!compose) {
     return c.json({ success: true, notified: false, reason: `No notification configured for status "${status}".` });
@@ -58,7 +70,7 @@ orderRoutes.post("/notifyOrderStatus", requireAuth, async (c) => {
     return c.json({ success: true, notified: false, reason: "Order has no phone or device on file." });
   }
 
-  const notification = compose(order.vendor_name || "the vendor");
+  const notification = compose(String(order.vendor_name || "the vendor"), order);
   const result = await sendPushToOrderCustomer(c.env, db, order, { ...notification, url: "/orders" });
 
   return c.json({ success: true, notified: result.success > 0, devicesReached: result.success, devicesFailed: result.failure });

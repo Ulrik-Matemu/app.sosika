@@ -233,6 +233,20 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Vendor order links (workers/src/lib/vendorLinks.ts). A token is the
+    // key to act on one order, so nobody reads these but the Worker; not
+    // even admins, who use the link from their ops SMS instead.
+    match /vendor_links/{token} {
+      allow read, write: if false;
+    }
+
+    // Order audit log, written by the Worker's state machine
+    // (workers/src/lib/orderMachine.ts). Admins may read it.
+    match /order_events/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // -----------------------------
     // Free Delivery Pass
     // -----------------------------

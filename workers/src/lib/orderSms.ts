@@ -1,0 +1,131 @@
+/**
+ * Sending order SMS exactly once, within hourly caps, with a per-order log.
+ *
+ * Every order-related SMS after the initial "placed" notice goes through
+ * sendOrderSmsOnce(orderId, key, ...). The key (e.g. "cust_accepted") is
+ * claimed in `order_notifications/{orderId}.sent` inside a transaction, so a
+ * double tap, a retried request or two overlapping cron runs can't send the
+ * same message twice. The same transaction reserves `sms_rate` slots, so one
+ * phone can't be flooded. Both collections are server-only in firestore.rules.
+ */
+import type { Env } from "./env";
+import { sendSms } from "./meseji";
+import { smsSegments } from "./smsText";
+
+type Doc = Record<string, unknown>;
+
+export type Role = "customer" | "admin" | "vendor";
+
+export interface PlannedSms {
+  role: Role;
+  to: string;
+  bucket: string;
+  message: string;
+}
+
+/** Max SMS per recipient bucket per clock hour. */
+export const SMS_HOURLY_CAPS = { customer: 5, admin: 40, vendor: 20 } as const;
+
+export function hourKey(now: Date): string {
+  return now.toISOString().slice(0, 13).replace(/\D/g, ""); // yyyymmddhh (UTC)
+}
+
+const capFor = (bucket: string) =>
+  bucket === "admin" ? SMS_HOURLY_CAPS.admin : bucket.startsWith("v_") ? SMS_HOURLY_CAPS.vendor : SMS_HOURLY_CAPS.customer;
+
+export interface TxLike {
+  get(path: string): Promise<Doc | null>;
+  set(path: string, data: Doc): void;
+}
+
+export interface SmsDb {
+  runTransaction<T>(fn: (tx: TxLike) => Promise<T>): Promise<T>;
+}
+
+/** Reserves hourly slots inside the caller's transaction; returns the messages allowed to go out. */
+export async function reserveRateSlots(tx: TxLike, planned: PlannedSms[], now: Date): Promise<PlannedSms[]> {
+  const hour = hourKey(now);
+  const allowed: PlannedSms[] = [];
+  const counts = new Map<string, number>();
+  for (const sms of planned) {
+    const path = `sms_rate/${sms.bucket}_${hour}`;
+    if (!counts.has(path)) counts.set(path, Number((await tx.get(path))?.count) || 0);
+    const n = counts.get(path)!;
+    if (n >= capFor(sms.bucket)) continue;
+    counts.set(path, n + 1);
+    allowed.push(sms);
+  }
+  for (const [path, count] of counts) tx.set(path, { count, hour, updatedAt: now });
+  return allowed;
+}
+
+export interface SmsLogEntry {
+  role: Role;
+  key: string;
+  ok: boolean;
+  error: string | null;
+  segments: number;
+  at: Date;
+  /** Message text, logged only when no Meseji key is configured (dev), so dev can see what would have gone out. */
+  text?: string;
+}
+
+/** Appends to `order_notifications/{orderId}.sms` (read-modify-write, so concurrent appends don't overwrite each other). */
+export async function appendSmsLog(db: SmsDb, orderId: string, entries: SmsLogEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  await db.runTransaction(async (tx) => {
+    const path = `order_notifications/${orderId}`;
+    const doc = await tx.get(path);
+    const sms = [...((doc?.sms as unknown[]) || []), ...entries];
+    tx.set(path, {
+      sms,
+      smsSent: sms.filter((e) => (e as Doc).ok === true).length,
+      smsSegments: sms.reduce((n: number, e) => n + (Number((e as Doc).segments) || 0), 0),
+    });
+  });
+}
+
+export async function sendAndLog(env: Env, db: SmsDb, orderId: string, key: string, list: PlannedSms[], now: Date): Promise<number> {
+  const dryRun = !env.MESEJI_API_KEY;
+  const results = await Promise.all(list.map(async (s) => ({ s, r: await sendSms(env, s.to, s.message) })));
+  await appendSmsLog(
+    db,
+    orderId,
+    results.map(({ s, r }) => ({
+      role: s.role,
+      key,
+      ok: r.ok,
+      error: r.error || null,
+      segments: smsSegments(s.message),
+      at: now,
+      ...(dryRun ? { text: s.message } : {}),
+    }))
+  ).catch((e) => console.warn(`[orderSms] log write failed for ${orderId}:`, e));
+  return results.filter(({ r }) => r.ok).length;
+}
+
+/**
+ * Sends `planned` for this order unless `key` was already sent.
+ * Returns how many went out, or "already-sent".
+ */
+export async function sendOrderSmsOnce(
+  env: Env,
+  db: SmsDb,
+  orderId: string,
+  key: string,
+  planned: PlannedSms[],
+  now = new Date()
+): Promise<number | "already-sent"> {
+  if (planned.length === 0) return 0;
+  const allowed = await db.runTransaction(async (tx) => {
+    const path = `order_notifications/${orderId}`;
+    const doc = await tx.get(path);
+    const sent = (doc?.sent as Doc | undefined) || {};
+    if (sent[key]) return null;
+    const ok = await reserveRateSlots(tx, planned, now);
+    tx.set(path, { orderId, sent: { ...sent, [key]: now } });
+    return ok;
+  });
+  if (allowed === null) return "already-sent";
+  return sendAndLog(env, db, orderId, key, allowed, now);
+}
