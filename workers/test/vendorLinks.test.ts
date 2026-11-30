@@ -14,7 +14,7 @@ import {
 } from "../src/lib/orderMessages";
 import { canTransition, transitionFields, transitionOrder, type Actor } from "../src/lib/orderMachine";
 import { sendOrderSmsOnce, appendSmsLog } from "../src/lib/orderSms";
-import { sendSms } from "../src/lib/meseji";
+import { sendSms } from "../src/lib/sms";
 import { nextSweepStep } from "../src/scheduled/sweepOrders";
 import { parseOrderSettings, DEFAULT_TIMEOUTS } from "../src/lib/orderSettings";
 import { newToken, TOKEN_RE, linkProblem } from "../src/lib/vendorLinks";
@@ -177,12 +177,12 @@ describe("state machine", () => {
 });
 
 describe("send-once SMS", () => {
-  const env = { MESEJI_API_KEY: "" } as Env;
+  const env = { SENDAFRICA_API_KEY: "" } as Env;
   const planned = [{ role: "customer" as const, to: "255712345678", bucket: "c_255712345678", message: "hello" }];
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("never calls Meseji without an API key", async () => {
+  it("never calls SendAfrica without an API key", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     expect(await sendSms(env, "255712345678", "x")).toEqual({ ok: false, error: "no-api-key" });

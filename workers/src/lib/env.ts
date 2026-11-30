@@ -5,7 +5,10 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   ANDROID_PACKAGE_NAME: string;
   GEMINI_API_KEY: string;
-  MESEJI_API_KEY: string;
+  /** SendAfrica API key (secret). Empty = SMS are logged, never sent (lib/sms.ts). */
+  SENDAFRICA_API_KEY: string;
+  /** Approved SendAfrica sender ID, e.g. "SOSIKA". Empty = SendAfrica's default sender. */
+  SMS_SENDER_ID?: string;
   PLAY_SERVICE_ACCOUNT_KEY: string;
   FIRESTORE_SERVICE_ACCOUNT_KEY: string;
   /** Comma-separated CORS allowlist; empty = any origin. See lib/cors.ts. */

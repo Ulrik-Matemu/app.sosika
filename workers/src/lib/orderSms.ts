@@ -9,7 +9,7 @@
  * phone can't be flooded. Both collections are server-only in firestore.rules.
  */
 import type { Env } from "./env";
-import { sendSms } from "./meseji";
+import { sendSms, smsConfigured, type SmsResult } from "./sms";
 import { smsSegments } from "./smsText";
 
 type Doc = Record<string, unknown>;
@@ -66,7 +66,10 @@ export interface SmsLogEntry {
   error: string | null;
   segments: number;
   at: Date;
-  /** Message text, logged only when no Meseji key is configured (dev), so dev can see what would have gone out. */
+  /** SendAfrica's message id and the credits it charged, when it accepted the message. */
+  messageId?: string;
+  credits?: number;
+  /** Message text, logged only when no SMS API key is configured (dev), so dev can see what would have gone out. */
   text?: string;
 }
 
@@ -81,6 +84,7 @@ export async function appendSmsLog(db: SmsDb, orderId: string, entries: SmsLogEn
       sms,
       smsSent: sms.filter((e) => (e as Doc).ok === true).length,
       smsSegments: sms.reduce((n: number, e) => n + (Number((e as Doc).segments) || 0), 0),
+      smsCredits: sms.reduce((n: number, e) => n + (Number((e as Doc).credits) || 0), 0),
     });
   });
 }
@@ -99,10 +103,10 @@ export async function sendAndLog(
   now: Date,
   capped: PlannedSms[] = []
 ): Promise<number> {
-  const dryRun = !env.MESEJI_API_KEY;
+  const dryRun = !smsConfigured(env);
   const results = [
     ...(await Promise.all(list.map(async (s) => ({ s, r: await sendSms(env, s.to, s.message) })))),
-    ...capped.map((s) => ({ s, r: { ok: false, error: "rate-capped" } })),
+    ...capped.map((s) => ({ s, r: { ok: false, error: "rate-capped" } as SmsResult })),
   ];
   await appendSmsLog(
     db,
@@ -114,6 +118,8 @@ export async function sendAndLog(
       error: r.error || null,
       segments: smsSegments(s.message),
       at: now,
+      ...(r.messageId ? { messageId: r.messageId } : {}),
+      ...(typeof r.credits === "number" ? { credits: r.credits } : {}),
       ...(dryRun ? { text: s.message } : {}),
     }))
   ).catch((e) => console.warn(`[orderSms] log write failed for ${orderId}:`, e));

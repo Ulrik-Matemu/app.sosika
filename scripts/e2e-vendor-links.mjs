@@ -1,5 +1,5 @@
 // End-to-end check of the vendor-link flow (V1). Run via scripts/e2e-vendor-links.sh,
-// which starts the Firestore emulator Worker. Refuses to run with a Meseji key set.
+// which starts the Firestore emulator Worker. Refuses to run with an SMS API key set.
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ const vars = Object.fromEntries(
     .filter((l) => /^[A-Z_]+=/.test(l))
     .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])
 );
-if (vars.MESEJI_API_KEY) throw new Error("refusing: MESEJI_API_KEY is set");
+if (vars.SENDAFRICA_API_KEY) throw new Error("refusing: SENDAFRICA_API_KEY is set");
 if (process.env.FIRESTORE_EMULATOR_HOST) {
   admin.initializeApp({ projectId: "sosika-dev" }); // emulator: no credentials
 } else {
@@ -124,7 +124,14 @@ async function main() {
   }
   const fire = () => fetch(`${W}/__scheduled?cron=${encodeURIComponent("* * * * *")}`).then((r) => r.status);
   check((await fire()) === 200, "triggered the minute cron");
-  await new Promise((r) => setTimeout(r, 4000));
+  // The sweep keeps running after the trigger returns, over B, C and D in no
+  // fixed order; wait (up to 20 s) until each one's last SMS is logged.
+  const smsKeys = async (id) => ((await notif(id)).sms || []).map((e) => e.key);
+  for (let i = 0; i < 40; i++) {
+    const [kB, kC, kD] = await Promise.all([B, C, D].map(smsKeys));
+    if (kB.includes("vendor_remind") && kC.includes("ops_expired") && kD.includes("ops_alert")) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
   const oB = await order(B), oC = await order(C);
   const nB = await notif(B), nC = await notif(C);
   check(oB.status === "pending" && oB.sweepLevel === 1, `B reminded (sweepLevel ${oB.sweepLevel})`);

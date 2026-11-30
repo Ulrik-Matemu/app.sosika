@@ -23,6 +23,10 @@ ALLOWED_ORIGINS = "https://app.sosika.co.tz"
 # Worker (public/_redirects), so vendor links stay on the app's own domain.
 PUBLIC_APP_URL = "https://app.sosika.co.tz"
 
+# SendAfrica sender ID shown on every SMS (lib/sms.ts). Must be approved in
+# the SendAfrica dashboard first; empty = SendAfrica's default "SENDAFRICA".
+SMS_SENDER_ID = ""
+
 [triggers]
 # 03:00 UTC: daily recipes + photo-reward reconciliation.
 # Every minute: pending-order sweep (scheduled/sweepOrders.ts). It does
@@ -43,7 +47,7 @@ simple = { limit = 20, period = 60 }
 
 # Secrets (set via `wrangler secret put <NAME>`, never written here):
 #   GEMINI_API_KEY
-#   MESEJI_API_KEY
+#   SENDAFRICA_API_KEY   (SendAfrica dashboard -> Developer -> API Keys)
 #   PLAY_SERVICE_ACCOUNT_KEY
 #   FIRESTORE_SERVICE_ACCOUNT_KEY
 # For the dev env: `wrangler secret put <NAME> --env dev`, with a sosika-dev
@@ -58,6 +62,7 @@ FIREBASE_PROJECT_ID = "sosika-dev"
 ANDROID_PACKAGE_NAME = "app.sosika"
 ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 PUBLIC_APP_URL = "http://localhost:8787"
+SMS_SENDER_ID = ""
 
 # No cron on dev: the daily recipe job calls Gemini and costs money.
 [env.dev.triggers]

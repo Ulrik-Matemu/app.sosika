@@ -20,7 +20,7 @@ import { Hono, type Context } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { FirestoreClient } from "../lib/firestoreRest";
 import { dbFor } from "../lib/db";
-import { sendSms } from "../lib/meseji";
+import { sendSms } from "../lib/sms";
 import { normalizePhone } from "../lib/phone";
 import { invalidArgument, notFound, HttpError } from "../lib/errors";
 import { hourKey, reserveRateSlots, sendAndLog, SMS_HOURLY_CAPS, type PlannedSms, type Role, type TxLike } from "../lib/orderSms";

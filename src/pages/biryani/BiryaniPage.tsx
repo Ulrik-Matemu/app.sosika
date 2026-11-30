@@ -299,7 +299,7 @@ export default function BiryaniPage() {
 
       await setDoc(orderRef, orderData);
 
-      // --- BEGIN EMAILJS & MESEJI SMS NOTIFICATIONS ---
+      // --- BEGIN EMAILJS & SMS NOTIFICATIONS ---
       const orderItemsHtml = `<li>1 × ${checkoutItem.name} (${checkoutItem.details}) — TZS ${subtotal.toLocaleString()}</li>`;
       const templateParams = {
         customer_phone: formattedPhone,

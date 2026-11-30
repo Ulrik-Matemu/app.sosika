@@ -1,5 +1,5 @@
 /**
- * Text helpers for SMS. Meseji bills per segment: 160 GSM-7 characters for a
+ * Text helpers for SMS. SendAfrica bills one credit per segment: 160 GSM-7 characters for a
  * single SMS, 153 per part once it is split. One non-GSM character (an emoji,
  * "·", a curly quote) switches the whole message to UCS-2, where a segment is
  * only 70 characters, so everything that reaches an SMS goes through toGsm().
@@ -28,7 +28,7 @@ export function toGsm(s: string): string {
   return out;
 }
 
-/** Segments Meseji will bill for this text. */
+/** Segments (credits) SendAfrica will bill for this text. */
 export function smsSegments(s: string): number {
   if (!s) return 0;
   if (isGsm7(s)) {

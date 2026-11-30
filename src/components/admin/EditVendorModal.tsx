@@ -453,7 +453,7 @@ export default function EditVendorModal({
                 <label className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06] cursor-pointer">
                   <div>
                     <span className="font-bold text-white block">SMS Order Notifications</span>
-                    <span className="text-[11px] text-zinc-400">Send direct Meseji SMS alerts to merchant phone on new orders</span>
+                    <span className="text-[11px] text-zinc-400">Send direct SMS alerts to merchant phone on new orders</span>
                   </div>
                   <input
                     type="checkbox"

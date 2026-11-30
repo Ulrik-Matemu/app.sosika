@@ -69,7 +69,7 @@ Sosika offers a freemium tiering system to drive platform monetization. Premium 
 | **Customer Contact Info** | Masked phone numbers (`🔒 Premium Feature`) | Fully unlocked phone numbers (`+255...`) | Direct contact with customers in case of order adjustments. |
 | **Delivery Maps & Routing** | Coordinates and maps are hidden | Full interactive Google Maps routing and location coordinates | Smooth handoffs to local drivers/bodabodas. |
 | **Store Analytics** | Blocked via Blurry Glass UI overlay | Unlocked dashboard showing Total Orders, Revenue (TZS), and Sales Charts | Data-driven menu pricing and optimization. |
-| **SMS Notifications** | Manual console monitoring required | Automated instant SMS alerts via Meseji API for every order | Zero missed orders, faster preparation times. |
+| **SMS Notifications** | Manual console monitoring required | Automated instant SMS alerts via SendAfrica for every order | Zero missed orders, faster preparation times. |
 | **Store Verification Badge** | Standard storefront | "Premium Partner" badge on customer-facing profiles | Increases brand trust and conversion rate. |
 
 ---

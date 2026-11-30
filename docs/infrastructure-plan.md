@@ -31,7 +31,7 @@ It follows the agreed workflow :
 ### Fixed decisions
 - **From 2026-11-21**:
   - vendor timeouts: resend at 3 min, alert at 6, auto-cancel at 10 (all configurable);
-  - SMS through Meseji;
+  - SMS through Meseji (replaced by SendAfrica on 2026-11-30, see S1);
   - customers may cancel before the vendor accepts;
   - new statuses `cancelled` and `expired`;
   - Free Delivery Pass: 3 per calendar month, enforced on the server;
@@ -171,7 +171,7 @@ The idea is a **ladder**. A vendor gets value at every rung and never has to cli
   - stored in `otp_challenges/{sha256(phone)}`;
   - 6 digits, valid 10 min, 5 attempts;
   - rate limits per phone and per IP;
-  - sent through Meseji.
+  - sent through the Worker's SMS sender (`workers/src/lib/sms.ts`, SendAfrica).
 - **Invite:**
   - VendorManager gets an **Invite owner** button → `/adminInviteVendor` → an SMS to the phone on file with a claim link `/vendor/claim/{token}`.
   - The claim page verifies the OTP and sets a 6-digit PIN.
@@ -415,3 +415,63 @@ Pulled forward from M2/M3/M5 at your request (2026-11-30): the order state-machi
   - Each order's real count is in `order_notifications/{id}.smsSegments`.
 - **Firestore:** about 2 reads a minute from the sweep, roughly 3k a day. That is well inside the free 50k.
 - **`npx wrangler tail`:** watch `[sweepOrders] {...}` lines (printed only when something happened) and `[vendorLink] POST failed`.
+
+## S1 · `sms/sendafrica`: SMS provider switched from Meseji to SendAfrica (not deployed)
+
+Requested 2026-11-30 because of technical issues with Meseji. Only the Worker changes; there are no rules changes and no frontend behaviour changes.
+
+### What changed
+| Area | Change |
+|---|---|
+| Sender | `workers/src/lib/meseji.ts` → `workers/src/lib/sms.ts`. It does `POST https://api.sendafrica.online/v1/sms/` with header `X-API-Key` and body `{to: "2557…", message, from?}`. A send counts as OK only on a 2xx with `success: true`. Errors are logged as `http-<status>[:<code>]`, `timeout` (10 s) or `unexpected-response`. |
+| Secret | `SENDAFRICA_API_KEY` replaces `MESEJI_API_KEY`. Empty means dry run, exactly as before: SMS text is logged in `order_notifications`, never sent. |
+| Sender ID | New var `SMS_SENDER_ID` in `wrangler.toml`. Empty means SendAfrica's default sender `SENDAFRICA`. Set it to your ID once SendAfrica approves it. |
+| SMS log | Each `order_notifications/{id}.sms[]` entry now also stores SendAfrica's `messageId` and `credits`, and the doc keeps a `smsCredits` total (the real charge, next to the estimated `smsSegments`). |
+| Encoding | Unchanged. SendAfrica bills like Meseji did (GSM-7: 160 per single SMS and 153 per part; Unicode: 70/67), so the GSM-7 helpers still apply. |
+
+**Tests:**
+- Worker: 72 pass, including the new `test/sms.test.ts` (request shape, sender ID, errors, timeouts, dry run).
+- e2e: 27 pass against the emulator, three runs in a row. The sweep checks now poll instead of sleeping a fixed 4 s, which was flaky.
+
+### Not done (later, if wanted)
+- **Delivery reports.** SendAfrica can POST `sms.delivered` / `sms.failed` to a webhook signed with `X-SendAfrica-Signature` (HMAC-SHA256). The stored `messageId` is what a future `/smsWebhook` would match on.
+- **Balance alert.** A daily cron could call `GET /v1/credits/balance` and SMS ops when it runs low. The docs don't show that endpoint's response shape yet, so check it with curl first.
+
+### Deploy
+1. **SendAfrica dashboard:**
+   - Create an API key (Developer → API Keys; it is shown once). Use a separate key for dev.
+   - Top up credits.
+   - Request a sender ID such as `SOSIKA`. It must be 3–11 characters and is approved by review.
+2. **Test the key from your terminal**, to your own phone:
+   ```bash
+   curl -s -X POST https://api.sendafrica.online/v1/sms/ \
+     -H "X-API-Key: $SENDAFRICA_API_KEY" -H "Content-Type: application/json" \
+     -d '{"to":"2557XXXXXXXX","message":"Sosika test"}'
+   ```
+   Expect `"success": true` and the SMS on your phone.
+3. **Merge:**
+   ```bash
+   git switch main
+   git merge --ff-only sms/sendafrica
+   ```
+4. **Secret, then deploy** (check that `npx wrangler whoami` shows the sosika.app account):
+   ```bash
+   cd workers
+   npx wrangler secret put SENDAFRICA_API_KEY
+   npm ci && npm test && npx wrangler deploy
+   ```
+   If the sender ID is already approved, first set `SMS_SENDER_ID = "SOSIKA"` in the top `[vars]` block and commit it.
+5. **Live test:** place an order to your own number. You should get the SMS. Then check `order_notifications/{id}.sms`: each entry should have `ok: true`, a `messageId` and `credits`.
+6. **After a quiet week:**
+   ```bash
+   npx wrangler secret delete MESEJI_API_KEY
+   ```
+   Until then it is the rollback path.
+
+### Rollback
+`cd workers && npx wrangler rollback` restores the previous Worker version, which still reads `MESEJI_API_KEY`. Nothing else changed, so nothing else needs rolling back.
+
+### Monitoring
+- **`npx wrangler tail`:** watch for `[sms] rejected (...)` and `[sms] unexpected response`.
+- **Credits:** SendAfrica dashboard balance, plus `smsCredits` per order. Expect about 4 credits per answered order and 6–7 per unanswered one.
+

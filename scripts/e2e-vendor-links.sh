@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of the vendor-link order flow (V1) against the LOCAL
 # Firestore emulator and a local dev Worker. Touches no real project and
-# sends no SMS (workers/.dev.vars must have an empty MESEJI_API_KEY).
+# sends no SMS (workers/.dev.vars must have an empty SENDAFRICA_API_KEY).
 #
 #   cd scripts && npm install          # once
 #   firebase emulators:exec --only firestore --project sosika-dev \
