@@ -391,3 +391,51 @@ describe("fcm_tokens (C6)", () => {
     await assertSucceeds(getDoc(doc(admin(), "fcm_tokens/tokG")));
   });
 });
+
+describe("vendors: admin-only approval and featuring (admin/c1-foundations)", () => {
+  const vendorDoc = (overrides = {}) => ({
+    name: "New Spot",
+    is_open: false,
+    is_featured: false,
+    featured_rank: 0,
+    auth_info: { email: "v@example.com", phone_number: "0712345678", is_approved: false },
+    subscription: { tier: "free", status: "active" },
+    ...overrides,
+  });
+
+  it("lets a vendor self-onboard unapproved and unfeatured", async () => {
+    await assertSucceeds(setDoc(doc(as("newVendor"), "vendors/newVendor"), vendorDoc()));
+  });
+
+  it("rejects self-onboarding with root approval or featuring set", async () => {
+    await assertFails(setDoc(doc(as("newVendor"), "vendors/newVendor"), vendorDoc({ is_approved: true })));
+    await assertFails(setDoc(doc(as("newVendor"), "vendors/newVendor"), vendorDoc({ is_featured: true })));
+    await assertFails(setDoc(doc(as("newVendor"), "vendors/newVendor"), vendorDoc({ featured_rank: 1 })));
+  });
+
+  it("still rejects self-approval through auth_info and self-upgrade", async () => {
+    await assertFails(updateDoc(doc(as("vendorUid"), "vendors/vendorUid"), { "auth_info.is_approved": true }));
+    await assertFails(updateDoc(doc(as("vendorUid"), "vendors/vendorUid"), { "subscription.tier": "premium" }));
+  });
+
+  it("rejects a vendor setting root is_approved / is_featured / featured_rank on itself", async () => {
+    await assertFails(updateDoc(doc(as("vendorUid"), "vendors/vendorUid"), { is_approved: true }));
+    await assertFails(updateDoc(doc(as("vendorUid"), "vendors/vendorUid"), { is_featured: true }));
+    await assertFails(updateDoc(doc(as("vendorUid"), "vendors/vendorUid"), { featured_rank: 1 }));
+  });
+
+  it("still lets a vendor run their storefront (the fields dashboard.tsx writes)", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as("vendorUid"), "vendors/vendorUid"), { is_open: false, "listing_data.is_open": false })
+    );
+    await assertSucceeds(
+      updateDoc(doc(as("vendorUid"), "vendors/vendorUid"), { name: "Renamed", address: "Njiro", opening_hours: "8-5", "listing_data.name": "Renamed" })
+    );
+  });
+
+  it("rejects another vendor and anonymous writes; admin may approve and feature", async () => {
+    await assertFails(updateDoc(doc(as("someoneElse"), "vendors/vendorUid"), { is_open: false }));
+    await assertFails(updateDoc(doc(anon(), "vendors/vendorUid"), { is_open: false }));
+    await assertSucceeds(updateDoc(doc(admin(), "vendors/vendorUid"), { is_approved: true, "auth_info.is_approved": true, is_featured: true, featured_rank: 2 }));
+  });
+});

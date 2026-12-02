@@ -198,6 +198,15 @@ export function adminUpdateSettings(data: {
   return callWorker<{ success: boolean; changed: string[] }>("/admin/settings", data, { auth: true });
 }
 
+/** Approve/suspend or open/close a vendor. Audited server-side; vendors can't write these fields themselves. */
+export function adminUpdateVendor(vendorId: string, change: { approved?: boolean; open?: boolean }) {
+  return callWorker<{ success: boolean; before: { approved: boolean; open: boolean }; after: { approved: boolean; open: boolean } }>(
+    "/admin/vendors/update",
+    { vendorId, ...change },
+    { auth: true }
+  );
+}
+
 export function adminResendVendorSms(orderId: string) {
   return callWorker<{ success: boolean; sent?: number; reason?: string }>("/admin/resendVendorSms", { orderId }, { auth: true });
 }

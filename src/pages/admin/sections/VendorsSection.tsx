@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { collection, doc, getDocs, limit, orderBy, query, updateDoc, where } from "firebase/firestore";
+import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { Pencil, Phone, Search, UtensilsCrossed } from "lucide-react";
 import { db } from "../../../firebase";
+import { adminUpdateVendor } from "../../../services/workerApi";
 import { Badge, Button, DataTable, DetailList, Input, PageHeader, Panel, Sheet, Switch, Tabs, duration, int, orderCode, pct, statusMeta, tzs, dateTime, notify, useConfirm, type Column, DECLINE_REASONS } from "../../../components/admin/ui";
 import { median, mergeVendors, useRecentDays, type VendorDay } from "../../../components/admin/data/metrics";
 import { useVendors, type VendorLite } from "../../../components/admin/data/vendors";
@@ -36,10 +37,7 @@ function VendorSheet({ vendor, stats, onClose, onChanged }: { vendor: VendorLite
     }
     setBusy(what);
     try {
-      await updateDoc(
-        doc(db, "vendors", vendor.id),
-        what === "approved" ? { is_approved: value, "auth_info.is_approved": value } : { is_open: value, "listing_data.is_open": value }
-      );
+      await adminUpdateVendor(vendor.id, what === "approved" ? { approved: value } : { open: value });
       notify.success(what === "approved" ? (value ? "Approved" : "Suspended") : value ? "Marked open" : "Marked closed");
       onChanged();
     } catch (e) {

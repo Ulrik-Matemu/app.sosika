@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, documentId, getDocs, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { Link } from "react-router-dom";
 import { CheckCircle2, ExternalLink, XCircle, AlertTriangle } from "lucide-react";
 import { db } from "../../../firebase";
 import { Badge, Button, DataTable, Field, Input, PageHeader, Panel, PanelBody, PanelHeader, dateTime, int, timeAgo, toDate, notify, type Column, type Tone } from "../../../components/admin/ui";
@@ -271,7 +272,7 @@ export default function HealthSection() {
       <div className="grid gap-4 lg:grid-cols-2">
         <RebuildMetrics />
         <Panel>
-          <PanelHeader title="Admin activity" description="Changes made through the Worker, newest first." />
+          <PanelHeader title="Admin activity" description="The latest changes made through the Worker." actions={<Link to="/admin/audit" className="text-xs text-accent-ink hover:underline">Full audit log</Link>} />
           <DataTable rows={audit} rowKey={(r) => r.id} columns={auditCols} pageSize={10} />
         </Panel>
       </div>

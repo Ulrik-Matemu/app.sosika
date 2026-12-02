@@ -29,19 +29,30 @@ service cloud.firestore {
     // geolocation, address, etc. — see dashboard.tsx). Blocking those two
     // top-level keys on self-writes closes the self-approval and
     // self-upgrade-to-premium holes without needing per-field diffing.
+    //
+    // The root-level `is_approved`, `is_featured` and `featured_rank` are the
+    // fields the customer app actually filters on (mood-api.tsx), so they are
+    // admin-only too: no vendor client writes them (onboarding creates with
+    // is_featured false / featured_rank 0 and never sets root is_approved).
     function vendorSelfUpdateAllowed() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['auth_info', 'subscription']);
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['auth_info', 'subscription', 'is_approved', 'is_featured', 'featured_rank']);
+    }
+
+    // A self-created vendor starts unapproved and unfeatured.
+    function vendorSelfCreateAllowed(vendorId) {
+      return isSelf(vendorId)
+        && request.resource.data.auth_info.is_approved == false
+        && request.resource.data.subscription.tier == 'free'
+        && request.resource.data.get('is_approved', false) == false
+        && request.resource.data.get('is_featured', false) == false
+        && request.resource.data.get('featured_rank', 0) == 0;
     }
 
     match /vendors/{vendorId} {
       allow read: if true;
 
-      allow create: if isAdmin()
-        || (
-          isSelf(vendorId)
-          && request.resource.data.auth_info.is_approved == false
-          && request.resource.data.subscription.tier == 'free'
-        );
+      allow create: if isAdmin() || vendorSelfCreateAllowed(vendorId);
 
       allow update: if isAdmin() || (isSelf(vendorId) && vendorSelfUpdateAllowed());
 

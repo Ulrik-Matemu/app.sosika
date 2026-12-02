@@ -39,6 +39,9 @@ app.use("/walletTransactions", rateLimit("RL_NOTIFY", "reads"));
 app.use("/photoSubmissionStatus", rateLimit("RL_NOTIFY", "reads"));
 // Vendor link page: requests arrive through the Netlify proxy, so the client
 // IP isn't reliable; key the brake on the token instead.
+// The admin console: per-IP brake on top of the admin-claim check, in case a
+// session is stolen. 30/min is well above what the console itself makes.
+app.use("/admin/*", rateLimit("RL_EXPENSIVE", "admin"));
 app.use("/v/:token", rateLimit("RL_NOTIFY", "vlink", (c) => c.req.param("token") ?? "none"));
 app.use("/v/:token/o.gif", rateLimit("RL_NOTIFY", "vpixel", (c) => c.req.param("token") ?? "none"));
 

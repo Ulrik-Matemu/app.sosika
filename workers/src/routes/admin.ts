@@ -11,6 +11,7 @@
  *   POST /admin/status            which integrations are configured (no secrets)
  *   POST /admin/settings {...}    order-flow switches and timings (validated, audited)
  *   POST /admin/resendVendorSms {orderId}  re-send the vendor's link SMS (pending orders)
+ *   POST /admin/vendors/update {vendorId, approved?, open?}  approve/suspend or open/close a vendor (audited)
  *   POST /admin/users/lookup {uid}         a Firebase Auth account (providers, sign-ins, disabled)
  *   POST /admin/users/setDisabled {uid, disabled}  block or unblock sign-in (audited)
  *   POST /admin/users/revokeSessions {uid}  sign the account out everywhere (audited)
@@ -123,6 +124,51 @@ adminRoutes.post("/admin/settings", async (c) => {
   await db.patchDoc("system_settings/global", patch);
   await audit(db, c.get("user"), "update_settings", "system_settings/global", patch);
   return c.json({ success: true, changed: Object.keys(patch) });
+});
+
+const VENDOR_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * Validates a vendor approve/suspend or open/close request into dotted Firestore
+ * paths. Both the root field (what the customer app filters on) and its legacy
+ * nested twin are written, as the old client writes did. Pure; exported for tests.
+ */
+export function parseVendorUpdate(input: Doc): { vendorId: string; patch: Doc } {
+  const vendorId = input.vendorId;
+  if (typeof vendorId !== "string" || !VENDOR_ID_RE.test(vendorId)) throw invalidArgument("A valid vendorId is required.");
+  const patch: Doc = {};
+  if ("approved" in input) {
+    if (typeof input.approved !== "boolean") throw invalidArgument("approved must be true or false.");
+    patch.is_approved = input.approved;
+    patch["auth_info.is_approved"] = input.approved;
+  }
+  if ("open" in input) {
+    if (typeof input.open !== "boolean") throw invalidArgument("open must be true or false.");
+    patch.is_open = input.open;
+    patch["listing_data.is_open"] = input.open;
+  }
+  if (Object.keys(patch).length === 0) throw invalidArgument("Nothing to change.");
+  return { vendorId, patch };
+}
+
+adminRoutes.post("/admin/vendors/update", async (c) => {
+  const { vendorId, patch } = parseVendorUpdate(await body(c));
+  const db = dbFor(c.env);
+  const before = await db.getDoc(`vendors/${vendorId}`);
+  if (!before) throw notFound("No vendor with that id.");
+  const auth = (before.auth_info || {}) as Doc;
+  const listing = (before.listing_data || {}) as Doc;
+  const was = {
+    approved: (before.is_approved ?? auth.is_approved ?? false) === true,
+    open: (before.is_open ?? listing.is_open ?? false) === true,
+  };
+  await db.patchDoc(`vendors/${vendorId}`, patch);
+  const after = {
+    approved: "is_approved" in patch ? patch.is_approved === true : was.approved,
+    open: "is_open" in patch ? patch.is_open === true : was.open,
+  };
+  await audit(db, c.get("user"), "update_vendor", `vendors/${vendorId}`, { name: String(before.name ?? ""), before: was, after });
+  return c.json({ success: true, before: was, after });
 });
 
 adminRoutes.post("/admin/resendVendorSms", async (c) => {

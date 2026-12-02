@@ -8,7 +8,7 @@ import { smsRecord, smsDocId } from "../src/lib/orderSms";
 import { parseBalance } from "../src/lib/sms";
 import { clampDays, webQueries } from "../src/lib/posthogQuery";
 import worker from "../src/index";
-import { parseSettingsPatch } from "../src/routes/admin";
+import { parseSettingsPatch, parseVendorUpdate } from "../src/routes/admin";
 import { lookupUser, revokeUserSessions, setUserDisabled, toAuthUser } from "../src/lib/authAdmin";
 import type { Env } from "../src/lib/env";
 
@@ -385,5 +385,21 @@ describe("auth user admin", () => {
     expect(calls[0].body).toEqual({ localId: ["u1"] });
     expect(calls[1].body).toEqual({ localId: "u1", disableUser: true });
     expect(calls[2].body).toEqual({ localId: "u1", validSince: "1796083200" });
+  });
+});
+
+describe("parseVendorUpdate", () => {
+  it("writes both the root field and its legacy nested twin", () => {
+    expect(parseVendorUpdate({ vendorId: "v1", approved: true })).toEqual({ vendorId: "v1", patch: { is_approved: true, "auth_info.is_approved": true } });
+    expect(parseVendorUpdate({ vendorId: "v1", open: false })).toEqual({ vendorId: "v1", patch: { is_open: false, "listing_data.is_open": false } });
+    expect(Object.keys(parseVendorUpdate({ vendorId: "v1", approved: false, open: true }).patch)).toHaveLength(4);
+  });
+  it("rejects bad ids, non-booleans and empty changes; ignores anything else", () => {
+    expect(() => parseVendorUpdate({ approved: true })).toThrow(/vendorId/);
+    expect(() => parseVendorUpdate({ vendorId: "a/b", approved: true })).toThrow(/vendorId/);
+    expect(() => parseVendorUpdate({ vendorId: "v1", approved: "yes" })).toThrow(/true or false/);
+    expect(() => parseVendorUpdate({ vendorId: "v1" })).toThrow(/Nothing/);
+    // fields outside the whitelist never reach the patch
+    expect(() => parseVendorUpdate({ vendorId: "v1", subscription: { tier: "premium" } })).toThrow(/Nothing/);
   });
 });

@@ -23,6 +23,7 @@ import {
   Globe,
   Users,
   HeartPulse,
+  ScrollText,
   Settings,
   UserRound,
   Bike,
@@ -102,6 +103,7 @@ export const ADMIN_NAV: AdminGroup[] = [
     label: "System",
     sections: [
       { path: "health", label: "Health", icon: HeartPulse, keywords: "cron errors heartbeat rebuild audit", component: lazy(() => import("./sections/HealthSection")) },
+      { path: "audit", label: "Audit log", icon: ScrollText, keywords: "who changed history admin actions", component: lazy(() => import("./sections/AuditSection")) },
       { path: "settings", label: "Settings", icon: Settings, keywords: "vendor links timeouts alerts", component: lazy(() => import("./sections/SettingsSection")) },
     ],
   },
