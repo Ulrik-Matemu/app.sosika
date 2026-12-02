@@ -80,9 +80,10 @@ describe("catalog", () => {
     }
   });
 
-  it("ids are unique and rider messages are inert until dispatch exists", () => {
+  it("ids are unique; rider job messages are inert until dispatch exists, review messages are live", () => {
     expect(new Set(CATALOG.map((e) => e.id)).size).toBe(CATALOG.length);
-    for (const e of CATALOG.filter((x) => x.role === "rider")) expect([e.id, e.wired, e.defaultEnabled]).toEqual([e.id, false, false]);
+    for (const id of ["rider_job_available.rider", "rider_assigned.rider"]) expect([id, CATALOG_BY_ID.get(id)!.wired, CATALOG_BY_ID.get(id)!.defaultEnabled]).toEqual([id, false, false]);
+    for (const id of ["rider_approved.rider", "rider_rejected.rider", "rider_resubmit.rider"]) expect([id, CATALOG_BY_ID.get(id)!.wired, CATALOG_BY_ID.get(id)!.defaultEnabled]).toEqual([id, true, true]);
   });
 
   it("renders missing variables as empty and leaves unrelated braces alone", () => {

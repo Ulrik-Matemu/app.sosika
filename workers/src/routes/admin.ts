@@ -13,6 +13,7 @@
  *   POST /admin/resendVendorSms {orderId}  re-send the vendor's link SMS (pending orders)
  *   POST /admin/sms/{config,save,preview,test}  SMS control plane (routes/adminSms.ts)
  *   POST /admin/accounts/{create,update,resetCredential}  account management (routes/adminAccounts.ts)
+ *   POST /admin/riders/{documents,review}  rider review (routes/adminRiders.ts)
  *   POST /admin/vendors/update {vendorId, approved?, open?}  approve/suspend or open/close a vendor (audited)
  *   POST /admin/users/lookup {uid}         a Firebase Auth account (providers, sign-ins, disabled)
  *   POST /admin/users/setDisabled {uid, disabled}  block or unblock sign-in (audited)
@@ -37,6 +38,7 @@ import { vendorInfo } from "./orderNotifications";
 import { failedPrecondition, notFound } from "../lib/errors";
 import { registerSmsAdminRoutes } from "./adminSms";
 import { registerAccountRoutes } from "./adminAccounts";
+import { registerRiderAdminRoutes } from "./adminRiders";
 import { lookupUser, manageableUser, revokeUserSessions, setUserDisabled, UID_RE } from "../lib/authAdmin";
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -44,6 +46,7 @@ export const adminRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 adminRoutes.use("/admin/*", requireAuth, requireAdmin);
 registerSmsAdminRoutes(adminRoutes);
 registerAccountRoutes(adminRoutes);
+registerRiderAdminRoutes(adminRoutes);
 
 const body = async (c: { req: { json<T>(): Promise<T> } }) => (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
 

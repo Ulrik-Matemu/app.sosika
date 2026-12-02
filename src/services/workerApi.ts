@@ -281,6 +281,36 @@ export function adminResetCredential(type: AccountType, uid: string, secret: str
   return callWorker<{ success: boolean }>("/admin/accounts/resetCredential", { type, uid, secret }, { auth: true });
 }
 
+// ---- Rider review (workers/src/routes/adminRiders.ts) ----
+
+export type RiderReviewAction = "approve" | "reject" | "needs_resubmission" | "suspend" | "unsuspend";
+export interface RiderDocuments {
+  vehicleType: string | null;
+  plateNumber: string | null;
+  /** Masked (•••• 1234) unless it was requested with reveal. */
+  nidaNumber: string | null;
+  resubmissionCount: number;
+  lastSubmittedAt: unknown;
+  images: { key: string; label: string; url: string }[];
+}
+export interface RiderReviewEvent {
+  id: string;
+  action: string;
+  note: string;
+  by: string | null;
+  at: unknown;
+}
+export function adminRiderDocuments(uid: string, reveal = false) {
+  return callWorker<{ documents: RiderDocuments | null; history: RiderReviewEvent[]; reviewNotes: string | null; suspensionReason: string | null }>(
+    "/admin/riders/documents",
+    { uid, reveal },
+    { auth: true }
+  );
+}
+export function adminReviewRider(uid: string, action: RiderReviewAction, note: string) {
+  return callWorker<{ success: boolean; told: { sms: boolean; push: boolean } }>("/admin/riders/review", { uid, action, note }, { auth: true });
+}
+
 export function adminResendVendorSms(orderId: string) {
   return callWorker<{ success: boolean; sent?: number; reason?: string }>("/admin/resendVendorSms", { orderId }, { auth: true });
 }

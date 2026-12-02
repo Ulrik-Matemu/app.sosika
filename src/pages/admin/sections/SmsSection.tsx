@@ -37,6 +37,7 @@ export function smsKeyLabel(key: string): string {
       rider_assigned: "Rider: order assigned",
       rider_approved: "Rider: approved",
       rider_rejected: "Rider: not approved",
+      rider_resubmit: "Rider: asked to resubmit documents",
       delivery_code: "Customer: delivery code",
       low_balance: "Ops: low SMS balance",
     }[key] || key

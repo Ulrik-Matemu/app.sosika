@@ -509,6 +509,10 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly([
         'uid',
         'phoneNumber',
+        // phone + PIN sign-in email, and the vehicle chosen at signup: both
+        // written by the rider app (feature/rider-dispatch RiderJoin.tsx).
+        'pinEmail',
+        'vehicleType',
         'role',
         'fullName',
         'verificationStatus',
@@ -527,6 +531,7 @@ service cloud.firestore {
     function riderClientDraftKeysAreValid() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
         'fullName',
+        'vehicleType',
         'onboardingStep',
         'profileCompletionPercent',
         'currentAppVersion',

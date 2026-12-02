@@ -78,6 +78,7 @@ export const EVENT_LABEL: Record<string, string> = {
   rider_assigned: "Order assigned (rider)",
   rider_approved: "Rider approved",
   rider_rejected: "Rider not approved",
+  rider_resubmit: "Rider asked to resubmit",
 };
 
 export const ROLE_NAME: Record<string, string> = { customer: "Customer", vendor: "Vendor", ops: "Ops", rider: "Rider" };

@@ -12,6 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import {
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -439,5 +440,115 @@ describe("vendors: admin-only approval and featuring (admin/c1-foundations)", ()
     await assertFails(updateDoc(doc(as("someoneElse"), "vendors/vendorUid"), { is_open: false }));
     await assertFails(updateDoc(doc(anon(), "vendors/vendorUid"), { is_open: false }));
     await assertSucceeds(updateDoc(doc(admin(), "vendors/vendorUid"), { is_approved: true, "auth_info.is_approved": true, is_featured: true, featured_rank: 2 }));
+  });
+});
+
+describe("riders: signup, submission and review (admin/c4-rider-review)", () => {
+  // Exactly what the rider app writes at signup (RiderJoin.tsx profileFor), minus server timestamps.
+  const profile = (uid, over = {}) => ({
+    uid,
+    phoneNumber: "+255787654321",
+    pinEmail: "r255787654321@riders.sosika.app",
+    fullName: "Juma Ali",
+    role: "rider",
+    verificationStatus: "draft",
+    onboardingStep: "personal_info",
+    profileCompletionPercent: 25,
+    isSuspended: false,
+    availabilityState: "offline",
+    ...over,
+  });
+
+  it("lets a rider create their own draft profile, including pinEmail and vehicleType", async () => {
+    await assertSucceeds(setDoc(doc(as("r1"), "riders/r1"), profile("r1")));
+    await assertSucceeds(setDoc(doc(as("r2"), "riders/r2"), profile("r2", { vehicleType: "bodaboda" })));
+  });
+
+  it("rejects approving themselves at signup, someone else's profile, and server-only fields", async () => {
+    await assertFails(setDoc(doc(as("r1"), "riders/r1"), profile("r1", { verificationStatus: "approved" })));
+    await assertFails(setDoc(doc(as("r1"), "riders/r1"), profile("r1", { isSuspended: true })));
+    await assertFails(setDoc(doc(as("r1"), "riders/r9"), profile("r9")));
+    await assertFails(setDoc(doc(anon(), "riders/r1"), profile("r1")));
+    await assertFails(setDoc(doc(as("r1"), "riders/r1"), { ...profile("r1"), ledger: { owedSosika: 0 } }));
+    await assertFails(setDoc(doc(as("r1"), "riders/r1"), { ...profile("r1"), role: "admin" }));
+  });
+
+  it("a draft can be edited, including the vehicle, but status and approval fields can't be", async () => {
+    await seed({ "riders/r1": profile("r1") });
+    await assertSucceeds(updateDoc(doc(as("r1"), "riders/r1"), { vehicleType: "bajaji", fullName: "Juma A. Ali", onboardingStep: "vehicle", profileCompletionPercent: 50 }));
+    await assertFails(updateDoc(doc(as("r1"), "riders/r1"), { verificationStatus: "approved" }));
+    await assertFails(updateDoc(doc(as("r1"), "riders/r1"), { isSuspended: false, reviewNotes: "fine" }));
+    await assertFails(updateDoc(doc(as("r1"), "riders/r1"), { phoneNumber: "+255700000000" }));
+    await assertFails(updateDoc(doc(as("r2"), "riders/r1"), { fullName: "Hijack" }));
+  });
+
+  it("submitting needs a finished profile, and only from draft, needs_resubmission or rejected", async () => {
+    await seed({ "riders/r1": profile("r1"), "riders/r2": profile("r2", { verificationStatus: "approved" }) });
+    const submit = { verificationStatus: "submitted", onboardingStep: "review", profileCompletionPercent: 100 };
+    await assertSucceeds(updateDoc(doc(as("r1"), "riders/r1"), submit));
+    await assertFails(updateDoc(doc(as("r2"), "riders/r2"), submit)); // already approved
+    await seed({ "riders/r3": profile("r3") });
+    await assertFails(updateDoc(doc(as("r3"), "riders/r3"), { ...submit, profileCompletionPercent: 60 }));
+  });
+
+  it("going online needs approval and no suspension", async () => {
+    await seed({
+      "riders/ok": profile("ok", { verificationStatus: "approved" }),
+      "riders/pending": profile("pending", { verificationStatus: "submitted" }),
+      "riders/susp": profile("susp", { verificationStatus: "approved", isSuspended: true }),
+    });
+    await assertSucceeds(updateDoc(doc(as("ok"), "riders/ok"), { availabilityState: "online" }));
+    await assertFails(updateDoc(doc(as("pending"), "riders/pending"), { availabilityState: "online" }));
+    await assertFails(updateDoc(doc(as("susp"), "riders/susp"), { availabilityState: "online" }));
+  });
+
+  it("only the rider and admins read a profile; nobody deletes", async () => {
+    await seed({ "riders/r1": profile("r1") });
+    await assertSucceeds(getDoc(doc(as("r1"), "riders/r1")));
+    await assertSucceeds(getDoc(doc(admin(), "riders/r1")));
+    await assertFails(getDoc(doc(as("r2"), "riders/r1")));
+    await assertFails(getDoc(doc(as("vendorUid"), "riders/r1")));
+    await assertFails(getDoc(doc(anon(), "riders/r1")));
+    await assertFails(deleteDoc(doc(as("r1"), "riders/r1")));
+    await assertFails(deleteDoc(doc(admin(), "riders/r1")));
+  });
+
+  it("documents: the rider writes their own, others can't read them, admins can", async () => {
+    const docs = { uid: "r1", nidaNumber: "19900101123456789", plateNumber: "MC 1", vehicleType: "bodaboda", nidaImage: "https://img/x.jpg" };
+    await assertSucceeds(setDoc(doc(as("r1"), "rider_documents/r1"), docs));
+    await assertFails(setDoc(doc(as("r2"), "rider_documents/r1"), docs));
+    await assertFails(setDoc(doc(as("r1"), "rider_documents/r1x"), { ...docs, uid: "r1" })); // not their own id
+    await assertFails(setDoc(doc(as("r1"), "rider_documents/r1"), { ...docs, approved: true }));
+    await assertSucceeds(getDoc(doc(as("r1"), "rider_documents/r1")));
+    await assertSucceeds(getDoc(doc(admin(), "rider_documents/r1")));
+    for (const db of [as("r2"), as("vendorUid"), anon()]) await assertFails(getDoc(doc(db, "rider_documents/r1")));
+    await assertFails(deleteDoc(doc(as("r1"), "rider_documents/r1")));
+  });
+
+  it("review log: a rider can log their own submission but never an approval", async () => {
+    const ev = (action, uid = "r1", type = "rider") => ({ action, actor: { type, uid }, note: "", timestamp: new Date() });
+    await assertSucceeds(setDoc(doc(as("r1"), "rider_review_logs/r1/events/e1"), ev("submitted")));
+    await assertFails(setDoc(doc(as("r1"), "rider_review_logs/r1/events/e2"), ev("approve")));
+    await assertFails(setDoc(doc(as("r1"), "rider_review_logs/r1/events/e3"), ev("submitted", "r1", "admin")));
+    await assertFails(setDoc(doc(as("r2"), "rider_review_logs/r1/events/e4"), ev("submitted")));
+    await assertSucceeds(getDoc(doc(as("r1"), "rider_review_logs/r1/events/e1")));
+    await assertFails(getDoc(doc(as("r2"), "rider_review_logs/r1/events/e1")));
+  });
+});
+
+describe("users: profiles are self-written, admin changes go through the Worker (admin/c4-rider-review)", () => {
+  it("a customer reads and writes only their own profile", async () => {
+    await assertSucceeds(setDoc(doc(as("c1"), "users/c1"), { uid: "c1", displayName: "Asha" }));
+    await assertSucceeds(updateDoc(doc(as("c1"), "users/c1"), { displayName: "Asha J" }));
+    await assertFails(setDoc(doc(as("c1"), "users/c1"), { uid: "someone-else" }));
+    await assertFails(setDoc(doc(as("c2"), "users/c1"), { uid: "c1", displayName: "Hijack" }));
+    await assertFails(getDoc(doc(as("c2"), "users/c1")));
+    await assertFails(getDoc(doc(anon(), "users/c1")));
+  });
+
+  it("admins can read profiles but not edit them from the browser (the console uses the Worker so every change is audited)", async () => {
+    await seed({ "users/c1": { uid: "c1", displayName: "Asha" } });
+    await assertSucceeds(getDoc(doc(admin(), "users/c1")));
+    await assertFails(updateDoc(doc(admin(), "users/c1"), { displayName: "Edited" }));
   });
 });

@@ -731,3 +731,27 @@ cd workers && npx wrangler dev --env dev --port 8787 \
 npx vite --mode emulators --port 4173   # 4173 is in the dev Worker's CORS list
 ```
 The Auth emulator issues unsigned tokens, so the Worker reads them without a signature check, **only** when `FIREBASE_AUTH_EMULATOR_HOST` is set to a loopback address (`127.0.0.1`, `localhost`, `[::1]`). Production never sets it, a non-loopback value is ignored, and the token's project and expiry are still checked (`lib/verifyIdToken.ts`, with tests). Create an admin in the Auth emulator with `setCustomUserClaims(uid, { admin: true })`.
+
+## C4 · `admin/c4-rider-review`: rider review (not deployed)
+
+Built on C3 (stacked: C1 → C2 → C3 → C4).
+
+### What you can do (Admin → People → Riders)
+- **Review queue** with tabs: To review (oldest first, with how long they've waited), Asked to resubmit, Approved, Suspended, Rejected, Signing up, All. It opens on To review when there's work in it.
+- **Rider sheet:** phone, vehicle, plate, NIDA number (shown as the last 4 digits; **Show** reveals it and is recorded in the Audit log), when they submitted, resubmission count, the three document photos (NIDA, licence, selfie) as tiles with a full-screen viewer (arrows to compare the selfie with the ID, click to zoom), the history of every submission and decision, and the decision panel.
+- **Decisions:** Approve, Ask for changes, Reject (both need a short note), Suspend (needs a note, takes them offline) and Lift suspension. Each one records who decided and why, appends to the rider's review history, is audited with before/after, and **tells the rider by SMS and push**. The three SMS (approved, asked to resubmit, not approved) are editable under SMS → Messages and switchable under Routing; they ship **on**, unlike the other newer messages, because a person is waiting on the decision.
+- Guard rails: you can only approve a rider who has submitted and has documents on file; reject / ask-for-changes only from sensible states; you can't act on an admin's own account.
+
+### Worker
+`POST /admin/riders/documents` (documents with the NIDA masked, plus history) and `POST /admin/riders/review` (`routes/adminRiders.ts`). Document images come back as `images: [{key, label, url}]` and only https links are passed on, so moving the photos from public Cloudinary links to private Storage later changes only this route, not the console. Worker tests: 164 pass.
+
+### Rules
+Reconciled `main`'s rider rules with what the rider app on `feature/rider-dispatch` writes: `pinEmail` and `vehicleType` are now allowed on signup, and `vehicleType` on draft edits. Without this the rider app's signup would be refused after merging. New rules tests (73 total) cover riders (signup, draft edits, submitting, going online, reads, documents, review log) and `users`; the rider cases fail against the old rules.
+
+### Notes
+- Rider KYC photos are still public Cloudinary links (known, tracked for M9). The console just shows them.
+- Nothing pushes to riders until they have a notification token (rider app on its branch); SMS works with just the phone number.
+- Not in C4: rider payments/ledger (branch only), login-as (C5), activity (C6).
+
+### Deploy
+Rules, then Worker, then frontend. **Rollback:** previous rules and Worker; riders stay as they were.

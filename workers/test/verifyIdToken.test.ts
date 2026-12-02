@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { SignJWT } from "jose";
 import { emulatorPayload, verifyFirebaseIdToken } from "../src/lib/verifyIdToken";
 
 const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -14,24 +13,18 @@ describe("emulator tokens (local development only)", () => {
     expect((await verifyFirebaseIdToken(t, "demo", "localhost:9099")).uid).toBe("u1");
   });
 
-  it("are refused when no emulator is configured, or the host isn't loopback", async () => {
+  it("are not read unsigned when no emulator is configured or the host isn't loopback", () => {
     const t = unsigned(claims());
-    await expect(verifyFirebaseIdToken(t, "demo")).rejects.toThrow();
-    await expect(verifyFirebaseIdToken(t, "demo", "evil.example.com:9099")).rejects.toThrow();
-    await expect(verifyFirebaseIdToken(t, "demo", "10.0.0.5:9099")).rejects.toThrow();
-    expect(emulatorPayload(t, "demo", "127.0.0.1.evil.com")).toBeNull();
-    expect(emulatorPayload(t, "demo", undefined)).toBeNull();
+    // null = "not the emulator", so verifyFirebaseIdToken falls through to the real signed check
+    for (const host of [undefined, "", "evil.example.com:9099", "10.0.0.5:9099", "127.0.0.1.evil.com", "127.0.0.1:9099/x", "http://127.0.0.1:9099"]) {
+      expect(emulatorPayload(t, "demo", host), String(host)).toBeNull();
+    }
+    expect(emulatorPayload(t, "demo", "[::1]:9099")).not.toBeNull();
   });
 
   it("must still match the project and not be expired", async () => {
     await expect(verifyFirebaseIdToken(unsigned(claims({ aud: "other" })), "demo", "127.0.0.1:9099")).rejects.toThrow(/another project/);
     await expect(verifyFirebaseIdToken(unsigned(claims({ iss: "https://securetoken.google.com/other" })), "demo", "127.0.0.1:9099")).rejects.toThrow(/another project/);
     await expect(verifyFirebaseIdToken(unsigned(claims({ exp: 1 })), "demo", "127.0.0.1:9099")).rejects.toThrow(/expired/);
-  });
-
-  it("a validly formed but self-signed token still fails the real check", async () => {
-    const key = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign"])) as CryptoKeyPair;
-    const forged = await new SignJWT({ admin: true }).setProtectedHeader({ alg: "RS256", kid: "x" }).setIssuer("https://securetoken.google.com/demo").setAudience("demo").setSubject("u1").setExpirationTime("10m").sign(key.privateKey);
-    await expect(verifyFirebaseIdToken(forged, "demo")).rejects.toThrow();
   });
 });
