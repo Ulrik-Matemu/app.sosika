@@ -1,21 +1,30 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 import { Badge, Button, DataTable, EmptyState, Input, PageHeader, Panel, Tabs, dateTime, toDate, type Column } from "../../../components/admin/ui";
 import type { AccountType } from "../../../services/workerApi";
 import { AccountSheet } from "./accounts/AccountSheet";
 import { CreateAccountSheet } from "./accounts/CreateAccountSheet";
 import { matches, useAccounts, type AccountRow } from "./accounts/useAccounts";
+import { LastSeen } from "./accounts/lastSeen";
+import { useLastSeen } from "./accounts/useLastSeen";
 
 const LABEL: Record<AccountType, string> = { customer: "Customers", vendor: "Vendors", rider: "Riders" };
 
 export default function AccountsSection() {
   const { rows, loading, reload, vendorsWithoutLogin } = useAccounts();
-  const [type, setType] = useState<AccountType>("customer");
-  const [q, setQ] = useState("");
+  const [type, setType] = useState<AccountType>(() => {
+    const t = new URLSearchParams(window.location.search).get("type");
+    return t === "vendor" || t === "rider" ? t : "customer";
+  });
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get("q") ?? ""); // the Activity page links here with a search
   const [selected, setSelected] = useState<{ type: AccountType; uid: string } | null>(null);
   const [creating, setCreating] = useState(false);
 
   const list = useMemo(() => rows[type].filter((r) => matches(r, q)), [rows, type, q]);
+  // Last active for this tab's accounts (the 300 shown first), in one call.
+  const { seen, loading: seenLoading } = useLastSeen(useMemo(() => rows[type].slice(0, 300).map((r) => r.uid), [rows, type]));
   // Re-derive from the latest rows so the sheet shows saved values after a reload.
   const row = selected ? rows[selected.type].find((r) => r.uid === selected.uid) : undefined;
 
@@ -24,6 +33,7 @@ export default function AccountsSection() {
     { key: "phone", header: "Phone", cell: (r) => <span className="font-mono text-[13px]">{r.phone || "—"}</span>, hideOnMobile: true },
     { key: "email", header: type === "rider" ? "Sign-in" : "Email", cell: (r) => <span className="text-content-secondary">{r.email || "—"}</span>, hideOnMobile: true },
     { key: "status", header: "Status", cell: (r) => <Badge tone={r.status.tone}>{r.status.label}</Badge>, sortValue: (r) => r.status.label },
+    { key: "active", header: "Last active", cell: (r) => <LastSeen ms={seen[r.uid]?.lastMs} loading={seenLoading} />, sortValue: (r) => seen[r.uid]?.lastMs ?? 0 },
     { key: "created", header: "Joined", cell: (r) => dateTime(r.createdAt), sortValue: (r) => toDate(r.createdAt)?.getTime() ?? 0, hideOnMobile: true },
   ];
 

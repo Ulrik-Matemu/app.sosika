@@ -294,6 +294,12 @@ service cloud.firestore {
     // Admin-controlled settings the Worker reads (SMS routing, templates, ops
     // phone numbers). Not public like system_settings: it holds phone numbers.
     // Written only by the Worker's audited /admin/sms/save.
+    // user_presence: when a signed-in user last made an authenticated Worker
+    // request (workers/src/lib/presence.ts). Admin-read, Worker-write only.
+    match /user_presence/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
     match /admin_config/{id} {
       allow read: if isAdmin();
       allow write: if false;

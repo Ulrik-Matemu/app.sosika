@@ -13,6 +13,7 @@ import {
   type AdminAuthUser,
 } from "../../../../services/workerApi";
 import { SecretBox } from "./Secret";
+import { ActivityTab } from "./ActivityTab";
 import { impersonationUrl } from "../../../../lib/impersonation";
 import { randomSecret, type AccountRow } from "./useAccounts";
 
@@ -319,7 +320,7 @@ function LoginAsTab({ row }: { row: AccountRow }) {
 }
 
 export function AccountSheet({ row, onClose, onSaved }: { row: AccountRow; onClose: () => void; onSaved: () => void }) {
-  const [tab, setTab] = useState<"details" | "security" | "login">("details");
+  const [tab, setTab] = useState<"details" | "security" | "activity" | "login">("details");
   return (
     <Sheet
       open
@@ -332,8 +333,8 @@ export function AccountSheet({ row, onClose, onSaved }: { row: AccountRow; onClo
       }
       description={`${row.type} · uid ${row.uid}`}
     >
-      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ key: "details", label: "Details" }, { key: "security", label: "Sign-in & security" }, { key: "login", label: "Log in as" }]} />
-      {tab === "details" ? <DetailsTab key={fieldsFor(row).map((f) => f.value).join("|")} row={row} onSaved={onSaved} /> : tab === "security" ? <SecurityTab row={row} /> : <LoginAsTab row={row} />}
+      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ key: "details", label: "Details" }, { key: "security", label: "Sign-in & security" }, { key: "activity", label: "Activity" }, { key: "login", label: "Log in as" }]} />
+      {tab === "details" ? <DetailsTab key={fieldsFor(row).map((f) => f.value).join("|")} row={row} onSaved={onSaved} /> : tab === "security" ? <SecurityTab row={row} /> : tab === "activity" ? <ActivityTab row={row} /> : <LoginAsTab row={row} />}
     </Sheet>
   );
 }

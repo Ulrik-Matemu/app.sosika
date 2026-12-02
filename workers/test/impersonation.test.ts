@@ -161,9 +161,15 @@ describe("requireAuth while an admin is logged in as someone", () => {
     expect((await post("/verifyVendorSubscription", idToken())).status).toBe(200); // the vendor themselves is fine
   });
 
-  it("leaves ordinary sessions unrecorded", async () => {
-    await post("/transitionOrder", idToken());
+  it("leaves ordinary sessions out of the audit log, but notes that the user was active", async () => {
+    await post("/transitionOrder", idToken({ sub: "presenceUser" }));
     expect(audits()).toHaveLength(0);
+    expect(store.get("user_presence/presenceUser")).toMatchObject({ uid: "presenceUser", lastPath: "/transitionOrder" });
+  });
+
+  it("never counts an admin's log-in-as session as the user being active", async () => {
+    await post("/transitionOrder", idToken({ sub: "actedAsUser", imp: "adminUid" }));
+    expect(store.has("user_presence/actedAsUser")).toBe(false);
   });
 });
 

@@ -4,6 +4,7 @@ import { verifyFirebaseIdToken } from "./verifyIdToken";
 import { unauthenticated, permissionDenied } from "./errors";
 import { audit } from "./audit";
 import { dbFor } from "./db";
+import { touchPresence } from "./presence";
 
 /** Worker routes an admin can't use through someone else's account (they'd act on the real person's money or subscription). */
 export const IMPERSONATION_BLOCKED = new Set(["/verifyVendorSubscription"]);
@@ -28,6 +29,14 @@ export async function requireAuth(c: Ctx, next: Next): Promise<Response | void> 
     const path = new URL(c.req.url).pathname;
     if (IMPERSONATION_BLOCKED.has(path)) throw permissionDenied("That isn't available while you're logged in as someone else.");
     await audit(dbFor(c.env), { uid: user.imp, email: user.impEmail }, "impersonated_request", path, { as: user.uid, method: c.req.method });
+  } else if (user && !user.admin) {
+    // Remember when this user was last active (throttled, best effort, never delays the request).
+    const write = touchPresence(dbFor(c.env), user, new URL(c.req.url).pathname).catch((e) => console.warn("[presence] not recorded:", e));
+    try {
+      c.executionCtx.waitUntil(write);
+    } catch {
+      await write; // no execution context (unit tests)
+    }
   }
   await next();
 }

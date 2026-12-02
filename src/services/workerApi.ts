@@ -289,6 +289,45 @@ export function adminResetCredential(type: AccountType, uid: string, secret: str
   return callWorker<{ success: boolean }>("/admin/accounts/resetCredential", { type, uid, secret }, { auth: true });
 }
 
+// ---- Activity (workers/src/routes/adminActivity.ts) ----
+
+export interface SeenInfo {
+  activeAt: string | null;
+  signInAt: string | null;
+  presenceAt: string | null;
+  lastMs: number | null;
+}
+export interface TimelineEvent {
+  at: string;
+  kind: "order" | "status" | "sms" | "link" | "audit" | "review" | "wallet";
+  title: string;
+  detail?: string;
+}
+export interface AttentionItem {
+  id: string;
+  kind: "rider_waiting" | "vendor_dormant" | "vendor_expiring" | "orders_failing";
+  severity: "high" | "medium" | "low";
+  type: "vendor" | "rider" | "customer";
+  title: string;
+  detail: string;
+  query: string;
+}
+export interface ActivityOverview {
+  generatedAt: string;
+  vendors: { id: string; name: string; approved: boolean; hasLogin: boolean; lastSeenAt: string | null; orders30: number; expired30: number }[];
+  riders: { id: string; name: string; status: string; suspended: boolean; submittedAt: string | null; lastSeenAt: string | null }[];
+  attention: AttentionItem[];
+}
+export function adminLastSeen(uids: string[]) {
+  return callWorker<{ seen: Record<string, SeenInfo> }>("/admin/activity/lastSeen", { uids }, { auth: true });
+}
+export function adminAccountActivity(type: AccountType, uid: string) {
+  return callWorker<{ seen: Omit<SeenInfo, "lastMs">; account: { createdAt: string | null; disabled: boolean } | null; lastPath: string | null; events: TimelineEvent[] }>("/admin/accounts/activity", { type, uid }, { auth: true });
+}
+export function adminActivityOverview() {
+  return callWorker<ActivityOverview>("/admin/activity/overview", {}, { auth: true });
+}
+
 // ---- Rider review (workers/src/routes/adminRiders.ts) ----
 
 export type RiderReviewAction = "approve" | "reject" | "needs_resubmission" | "suspend" | "unsuspend";

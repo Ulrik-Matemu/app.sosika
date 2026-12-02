@@ -161,7 +161,7 @@ const MAX_ITEMS = 100;
 const MAX_ERRORS = 10;
 
 /** Firestore map keys can't contain "/" etc. well in paths; keep ids tame. */
-const safeKey = (s: unknown) => String(s ?? "").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100) || "unknown";
+export const safeKey = (s: unknown) => String(s ?? "").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100) || "unknown";
 
 export function computeDay(input: DayInput): DayMetrics {
   const byStatus: Record<string, number> = {};

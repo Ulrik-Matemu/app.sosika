@@ -109,6 +109,20 @@ export async function lookupUser(env: Env, uid: string): Promise<AuthUser | null
   return users.length ? toAuthUser(users[0]) : null;
 }
 
+/** Several accounts in as few requests as possible (the API takes many ids at once). Missing ids are simply absent. */
+export async function lookupUsers(env: Env, uids: string[]): Promise<Map<string, AuthUser>> {
+  const out = new Map<string, AuthUser>();
+  const ids = [...new Set(uids.filter((u) => UID_RE.test(u)))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await call(env, "lookup", { localId: ids.slice(i, i + 100) });
+    for (const u of (r.users as Record<string, unknown>[]) || []) {
+      const user = toAuthUser(u);
+      out.set(user.uid, user);
+    }
+  }
+  return out;
+}
+
 export async function setUserDisabled(env: Env, uid: string, disabled: boolean): Promise<void> {
   await call(env, "update", { localId: uid, disableUser: disabled });
 }

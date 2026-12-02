@@ -780,3 +780,30 @@ Worker: 176 pass (new: token signing verified with a public key, claim handling,
 
 ### Deploy
 Rules, then Worker, then frontend. Nothing to configure. **Rollback:** previous Worker (the button then just fails) and rules. Sessions already open end within the hour.
+
+## C6 · `admin/c6-activity`: activity monitoring (not deployed)
+
+Built on C5 (stacked C1 → C6).
+
+### What you can do
+- **Admin → People → Activity (new):** vendors online now / seen today, riders online now, and a **Needs attention** list, each item with a severity and an "Open in Accounts" link (it opens the right tab with the search filled in):
+  - riders whose application has waited more than a day (three days = act now);
+  - approved vendors whose orders keep expiring (30% or more of the last 30 days, 50% = act now);
+  - vendors with a login nobody has seen for a week (firmer at two weeks with no orders; if they still get orders it says they may be answering by SMS link);
+  - customers whose orders keep failing (3 or more declined, expired or cancelled in 14 days).
+  Below it, vendor and rider tables with last seen, 30-day orders and the no-reply rate.
+- **Accounts → Last active column** for the accounts on the tab (the first 300), and an **Activity tab** on each account: the sources of "last seen" plus a merged timeline: orders, who moved them (an admin acting as the vendor is called out), reply-link use, SMS sent/delivered/failed, wallet activity, rider review history and admin actions on the account (including log-in-as sessions).
+
+### How "last seen" works
+No single signal covers everyone, so it blends: Firebase Auth's last token refresh (the app was open, about hourly while it is), the last authenticated request to the Worker (`user_presence/{uid}`, written at most once per 10 minutes per user, never for admins or log-in-as sessions), and the last sign-in. Guest customers have no sign-in; for them orders are the signal.
+
+### Worker
+`POST /admin/accounts/activity`, `/admin/activity/lastSeen` (up to 300 uids per call) and `/admin/activity/overview` (`routes/adminActivity.ts`, pure logic in `lib/activity.ts`, presence in `lib/presence.ts`). Every read is bounded and uses single-field equality queries, so **no new Firestore indexes**. `user_presence` is admin-read and Worker-write only in the rules (tested). Worker tests: 194 pass.
+
+### Notes
+- The overview reads the vendors and riders collections plus 30 daily-metrics docs and up to 1,000 recent orders, so it takes a couple of seconds. It loads on demand (and with Refresh), not on a timer.
+- The metrics-based flags need the daily rollup to have run (Health → Rebuild metrics fills gaps).
+- Checked in a browser against the emulators with seeded data: the Activity page, the deep link into Accounts, the Last active column and an account's Activity tab. The emulator stamps a sign-in at account creation, so in local testing every new account looks "online".
+
+### Deploy
+Rules (for `user_presence`), then Worker, then frontend. **Rollback:** previous Worker and rules; presence docs are harmless.
