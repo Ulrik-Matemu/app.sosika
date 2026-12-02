@@ -721,3 +721,13 @@ Built on C2 (and C1).
 
 ### Deploy
 Worker, then frontend (no rules or index changes in C3). **Rollback:** redeploy the previous Worker; created accounts remain valid.
+
+### Running the admin console locally against the emulators
+`npm run dev:emulators` plus a dev Worker pointed at the emulators:
+```bash
+firebase emulators:start --only auth,firestore,storage --project sosika-dev
+cd workers && npx wrangler dev --env dev --port 8787 \
+  --var FIRESTORE_EMULATOR_HOST:127.0.0.1:8080 --var FIREBASE_AUTH_EMULATOR_HOST:127.0.0.1:9099
+npx vite --mode emulators --port 4173   # 4173 is in the dev Worker's CORS list
+```
+The Auth emulator issues unsigned tokens, so the Worker reads them without a signature check, **only** when `FIREBASE_AUTH_EMULATOR_HOST` is set to a loopback address (`127.0.0.1`, `localhost`, `[::1]`). Production never sets it, a non-loopback value is ignored, and the token's project and expiry are still checked (`lib/verifyIdToken.ts`, with tests). Create an admin in the Auth emulator with `setCustomUserClaims(uid, { admin: true })`.

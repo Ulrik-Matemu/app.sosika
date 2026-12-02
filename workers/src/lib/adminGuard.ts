@@ -12,7 +12,7 @@ export async function requireAuth(c: Ctx, next: Next): Promise<Response | void> 
   if (!token) throw unauthenticated();
 
   try {
-    const user = await verifyFirebaseIdToken(token, c.env.FIREBASE_PROJECT_ID);
+    const user = await verifyFirebaseIdToken(token, c.env.FIREBASE_PROJECT_ID, c.env.FIREBASE_AUTH_EMULATOR_HOST);
     c.set("user", user);
   } catch (e) {
     throw unauthenticated(`Invalid or expired session: ${e instanceof Error ? e.message : String(e)}`);

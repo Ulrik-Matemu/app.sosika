@@ -201,7 +201,7 @@ export function MessagesTab({ ctl, selected, onSelect }: { ctl: SmsControl; sele
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-[17rem_1fr]">
-        <Panel className="max-h-[36rem] overflow-y-auto">
+        <Panel className="max-h-60 overflow-y-auto lg:max-h-[36rem]">
           {groups.map(([ev, list]) => (
             <div key={ev} className="border-b border-edge-1 last:border-0">
               <p className="px-3 pt-2.5 text-[11px] font-medium uppercase tracking-wide text-content-muted">{EVENT_LABEL[ev] || ev}</p>
