@@ -207,6 +207,62 @@ export function adminUpdateVendor(vendorId: string, change: { approved?: boolean
   );
 }
 
+// ---- SMS control plane (workers/src/routes/adminSms.ts) ----
+
+export type SmsRole = "customer" | "vendor" | "ops" | "rider";
+export interface SmsCatalogEntry {
+  id: string;
+  event: string;
+  role: SmsRole;
+  label: string;
+  trigger: string;
+  key: string;
+  vars: { name: string; hint: string; sample: string }[];
+  required: string[];
+  default: string;
+  defaultEnabled: boolean;
+  wired: boolean;
+  targetSegments: number;
+}
+export interface SmsConfigData {
+  paused: boolean;
+  dryRun: boolean;
+  routes: Record<string, boolean>;
+  templates: Record<string, string>;
+  opsPhones: string[];
+  vendorOverrides: Record<string, { mute?: boolean; phone?: string }>;
+  caps: { customer: number; admin: number; vendor: number; rider: number };
+  extraReminders: number[];
+  limits: { placedMaxAgeMin: number; deliveryCodeMax: number; deliveryCodeGapMin: number };
+}
+export interface SmsControlState {
+  catalog: SmsCatalogEntry[];
+  config: SmsConfigData;
+  defaults: { caps: SmsConfigData["caps"]; limits: SmsConfigData["limits"] };
+  timeouts: { remindMin: number; alertOpsMin: number; expireMin: number };
+  linksEnabled: boolean;
+  smsConfigured: boolean;
+}
+export interface SmsTemplateCheck {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  segments: number;
+  preview: string;
+}
+export function adminSmsConfig() {
+  return callWorker<SmsControlState>("/admin/sms/config", {}, { auth: true });
+}
+export function adminSmsSave(config: SmsConfigData) {
+  return callWorker<{ success: boolean; config: SmsConfigData; changed: { routes: string[]; templates: string[]; other: string[] } }>("/admin/sms/save", { config }, { auth: true });
+}
+export function adminSmsPreview(id: string, template: string) {
+  return callWorker<SmsTemplateCheck>("/admin/sms/preview", { id, template }, { auth: true });
+}
+export function adminSmsTest(id: string, to: string, template?: string) {
+  return callWorker<{ success: boolean; reason?: string; error?: string | null; preview: string }>("/admin/sms/test", { id, to, template }, { auth: true });
+}
+
 export function adminResendVendorSms(orderId: string) {
   return callWorker<{ success: boolean; sent?: number; reason?: string }>("/admin/resendVendorSms", { orderId }, { auth: true });
 }

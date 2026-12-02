@@ -19,7 +19,7 @@ import type { FirestoreClient } from "../lib/firestoreRest";
 import { sendOrderSmsOnce, smsDocId } from "../lib/orderSms";
 import { isVendorPlacedSms, toDate } from "../lib/metrics";
 import { opsVendorSmsFailedSms } from "../lib/orderMessages";
-import { ADMIN_OPS_PHONE } from "../lib/opsPhone";
+import { isEnabled, loadSmsConfig, opsRecipients, templateFor } from "../lib/smsConfig";
 import { linkUrl } from "../lib/vendorLinks";
 import { recordError } from "../lib/health";
 import { vendorInfo } from "./orderNotifications";
@@ -100,8 +100,10 @@ async function alertOpsVendorSmsFailed(env: Env, db: FirestoreClient, record: Do
   const [order, vendor, notif] = await db.batchGet([`orders/${orderId}`, `vendors/${vendorId}`, `order_notifications/${orderId}`]);
   if (!order || order.status !== "pending") return;
   const token = ((notif?.links as Record<string, string>) || {})[vendorId];
-  const message = opsVendorSmsFailedSms(orderId, order, vendorInfo(vendorId, vendor)?.phone || "", token ? linkUrl(env, token) : "");
-  await sendOrderSmsOnce(env, db, orderId, `ops_vsms_failed_${vendorId}`.slice(0, 60), [{ role: "admin", to: ADMIN_OPS_PHONE, bucket: "admin", message }]);
+  const cfg = await loadSmsConfig(db);
+  if (!isEnabled(cfg, "vendor_sms_failed.ops")) return;
+  const message = opsVendorSmsFailedSms(orderId, order, vendorInfo(vendorId, vendor)?.phone || "", token ? linkUrl(env, token) : "", templateFor(cfg, "vendor_sms_failed.ops"));
+  await sendOrderSmsOnce(env, db, orderId, `ops_vsms_failed_${vendorId}`.slice(0, 60), opsRecipients(cfg).map((to) => ({ role: "admin" as const, to, bucket: "admin", message })));
 }
 
 export const smsWebhookRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();

@@ -660,3 +660,43 @@ Built on `admin/insights` (A3), so merge A1 → A2 → A3 → A4. This branch in
    ```
 4. **Frontend:** `git push origin main`.
 5. **Backfill:** Health → Rebuild metrics, from the day A1 went live to yesterday.
+
+## C1 · `admin/c1-foundations`: vendor approval locked down, audit log (not deployed)
+
+Branched from `main`. First of the admin control-plane series (C1 foundations, C2 SMS control, then accounts, rider review, login-as, activity, extra levers).
+
+- **Security fix:** a vendor could set root `is_approved`, `is_featured` or `featured_rank` on their own doc, which the customer app filters on. `firestore.rules` now blocks those on self-create and self-update (the vendor client never wrote them). 6 new rules tests; two of them fail against the old rules.
+- **`POST /admin/vendors/update {vendorId, approved?, open?}`:** approve/suspend and open/close now go through the Worker and are audited with before/after. The console's vendor toggle calls it.
+- **Audit log** section (System): search, action filter, load older, a detail panel with what changed. Health keeps a short "latest" list.
+- `/admin/*` has a per-IP rate limit (RL_EXPENSIVE, 30/min).
+
+**Deploy:** rules and Worker together (`firebase deploy --only firestore:rules`, then `cd workers && npx wrangler deploy`), then push the frontend. **Rollback:** redeploy the previous rules and Worker; the old client's direct writes work again under the old rules.
+
+## C2 · `admin/c2-sms-control`: the owner controls SMS (not deployed)
+
+Built on C1.
+
+### What you can control (Admin → SMS)
+| Tab | What it does |
+|---|---|
+| **Routing** | A grid of every event × recipient (customer, vendor, ops, rider) with an on/off switch per message. Ops can be several phone numbers. Per-vendor exceptions: mute a vendor (ops still gets the reply link) or send theirs to another phone. |
+| **Messages** | The wording of every SMS with `{{variables}}`, a live preview and SMS-part count, GSM-alphabet and required-variable checks, reset to default, send a test to your phone, and a history with restore. |
+| **Timing & safety** | Extra vendor reminders (up to 2, between the first reminder and expiry), hourly limits per role, new-order SMS window, handover-code limits, **Pause all SMS** and **Dry run**. The three order timeouts stay in Settings (shown here for context). |
+
+Newly sendable, **off by default**: customer SMS on ready, on the way, delivered and cancelled. Rider messages exist but are inert until rider dispatch merges.
+
+### How it works
+- `admin_config/sms` (admin-read, Worker-write only; not `system_settings/global`, which is public) holds the settings. `admin_config_history` keeps a snapshot per save. Saves go through `POST /admin/sms/save` (validated, audited, history written).
+- `workers/src/lib/smsCatalog.ts` lists every message with its variables and default text; the defaults are tested byte-identical to the old hardcoded texts. `lib/smsConfig.ts` parses leniently (a bad stored value falls back to its default, so SMS can't break) and caches 30 s per isolate. Idempotency keys and metrics keys are unchanged.
+- Client text is still cleaned before it reaches a template variable; templates can only use their message's variables, must be GSM-7, and must keep required ones (e.g. the vendor reply link).
+- Worker tests: 124 pass (26 new). Rules tests: 63 pass. `scripts/e2e-sms-control.sh` runs the config end to end on the emulator (`E2E_PORT` picks the port).
+
+### Deploy
+1. **Rules, then Worker, then frontend** (as C1). With no `admin_config/sms` document, behaviour is exactly as before.
+2. Open Admin → SMS → Routing to check the grid, send yourself a test from Messages, then change things.
+**Rollback:** Pause/Dry run can be undone from the page. To revert fully, redeploy the previous Worker; an unread `admin_config/sms` is harmless.
+
+### Notes
+- Pausing doesn't queue: an order's accepted/expired SMS missed while paused isn't re-sent. It is logged on the order as "paused".
+- The original accepted/declined/expired SMS still follow the vendor-links launch switch in Settings.
+- Config changes reach every Worker within about 30 seconds.

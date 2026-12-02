@@ -11,6 +11,7 @@
  *   POST /admin/status            which integrations are configured (no secrets)
  *   POST /admin/settings {...}    order-flow switches and timings (validated, audited)
  *   POST /admin/resendVendorSms {orderId}  re-send the vendor's link SMS (pending orders)
+ *   POST /admin/sms/{config,save,preview,test}  SMS control plane (routes/adminSms.ts)
  *   POST /admin/vendors/update {vendorId, approved?, open?}  approve/suspend or open/close a vendor (audited)
  *   POST /admin/users/lookup {uid}         a Firebase Auth account (providers, sign-ins, disabled)
  *   POST /admin/users/setDisabled {uid, disabled}  block or unblock sign-in (audited)
@@ -30,14 +31,16 @@ import { smsConfigured } from "../lib/sms";
 import { sendOrderSmsOnce } from "../lib/orderSms";
 import { vendorReminderSms } from "../lib/orderMessages";
 import { linkUrl } from "../lib/vendorLinks";
-import { normalizePhone } from "../lib/phone";
+import { loadSmsConfig, templateFor, vendorTarget } from "../lib/smsConfig";
 import { vendorInfo } from "./orderNotifications";
 import { failedPrecondition, notFound, permissionDenied } from "../lib/errors";
+import { registerSmsAdminRoutes } from "./adminSms";
 import { lookupUser, revokeUserSessions, setUserDisabled, UID_RE } from "../lib/authAdmin";
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 adminRoutes.use("/admin/*", requireAuth, requireAdmin);
+registerSmsAdminRoutes(adminRoutes);
 
 const body = async (c: { req: { json<T>(): Promise<T> } }) => (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
 
@@ -182,9 +185,10 @@ adminRoutes.post("/admin/resendVendorSms", async (c) => {
   const vendorIds = (Array.isArray(order.vendor_ids) ? order.vendor_ids : []).map(String).filter((v) => links[v]);
   if (vendorIds.length === 0) throw failedPrecondition("This order has no vendor link (placed before links were on).");
   const vendorDocs = await db.batchGet(vendorIds.map((v) => `vendors/${v}`));
+  const cfg = await loadSmsConfig(db);
   const planned = vendorIds.flatMap((vid, i) => {
-    const phone = vendorInfo(vid, vendorDocs[i])?.phone;
-    return phone ? [{ role: "vendor" as const, to: normalizePhone(phone).replace("+", ""), bucket: `v_${vid}`, message: vendorReminderSms(orderId, linkUrl(c.env, links[vid])) }] : [];
+    const to = vendorTarget(cfg, vid, vendorInfo(vid, vendorDocs[i])?.phone || "");
+    return to ? [{ role: "vendor" as const, to, bucket: `v_${vid}`, message: vendorReminderSms(orderId, linkUrl(c.env, links[vid]), templateFor(cfg, "vendor_remind.vendor")) }] : [];
   });
   if (planned.length === 0) throw failedPrecondition("The vendor has no phone number on file.");
   // One manual resend per order per 2 minutes (send-once key per window).

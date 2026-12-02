@@ -2,18 +2,23 @@ import { useEffect, useMemo, useState } from "react";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { RefreshCw } from "lucide-react";
 import { db } from "../../../firebase";
-import { Badge, DataTable, PageHeader, Panel, PanelBody, PanelHeader, StatTile, Tabs, dateTime, duration, int, orderCode, pct, timeAgo, notify, type Column } from "../../../components/admin/ui";
+import { Badge, Button, DataTable, PageHeader, Panel, PanelBody, PanelHeader, StatTile, Tabs, dateTime, duration, int, orderCode, pct, timeAgo, notify, useConfirm, type Column } from "../../../components/admin/ui";
 import { StackedBars } from "../../../components/admin/charts";
 import { dayLabel, median, useRecentDays, type SmsBucket } from "../../../components/admin/data/metrics";
 import { adminSmsBalance } from "../../../services/workerApi";
 import { useAdminStatus } from "../lib/useStatus";
 import { useHealthDoc } from "../lib/useHealthDoc";
+import { MessagesTab } from "./sms/MessagesTab";
+import { RoutingTab } from "./sms/RoutingTab";
+import { TimingTab } from "./sms/TimingTab";
+import { useSmsControl, type SmsControl } from "./sms/useSmsControl";
 
-const ROLE_LABEL: Record<string, string> = { customer: "Customers", vendor: "Vendors", admin: "Ops (you)" };
+const ROLE_LABEL: Record<string, string> = { customer: "Customers", vendor: "Vendors", admin: "Ops (you)", rider: "Riders" };
 
 export function smsKeyLabel(key: string): string {
   if (key.startsWith("ops_vsms_failed")) return "Ops: vendor SMS didn't arrive";
   if (key.startsWith("admin_resend")) return "Admin re-send to vendor";
+  if (key.startsWith("vendor_remind_")) return "Vendor extra reminder";
   return (
     {
       placed: "New order (customer, vendor, ops)",
@@ -23,6 +28,15 @@ export function smsKeyLabel(key: string): string {
       ops_expired: "Ops: order expired",
       vendor_remind: "Vendor reminder",
       ops_alert: "Ops: vendor hasn't replied",
+      cust_ready: "Customer: order ready",
+      cust_out: "Customer: on the way",
+      cust_delivered: "Customer: delivered",
+      cust_cancelled: "Customer: cancelled",
+      admin_test: "Test SMS (from this console)",
+      rider_job: "Rider: job available",
+      rider_assigned: "Rider: order assigned",
+      rider_approved: "Rider: approved",
+      rider_rejected: "Rider: not approved",
       delivery_code: "Customer: delivery code",
       low_balance: "Ops: low SMS balance",
     }[key] || key
@@ -68,7 +82,7 @@ const addBucket = (a: SmsBucket, b?: Partial<SmsBucket>): SmsBucket => ({
 });
 const EMPTY: SmsBucket = { sent: 0, accepted: 0, delivered: 0, failed: 0, send_failed: 0, credits: 0 };
 
-export default function SmsSection() {
+function DeliveryTab() {
   const [span, setSpan] = useState<"7" | "30" | "90">("30");
   const { days, loading, missingDays } = useRecentDays(Number(span));
   const status = useAdminStatus();
@@ -223,6 +237,98 @@ export default function SmsSection() {
         <PanelHeader title="Recent problems" description="The latest 50 SMS that weren't sent or weren't delivered, live." />
         <DataTable rows={problems.rows} rowKey={(r) => r.id} columns={problemCols} loading={problems.loading} />
       </Panel>
+    </>
+  );
+}
+
+
+type View = "delivery" | "routing" | "messages" | "timing";
+
+/** Sticky strip while there are unsaved changes. */
+function SaveBar({ ctl }: { ctl: SmsControl }) {
+  const confirm = useConfirm();
+  if (!ctl.dirty) return null;
+  const save = async () => {
+    const d = ctl.draft!;
+    if (d.paused && !ctl.state!.config.paused) {
+      const ok = await confirm({ title: "Pause all SMS?", description: "No customer, vendor or ops SMS will go out until you switch this off again.", confirmLabel: "Pause SMS", tone: "danger" });
+      if (!ok) return;
+    }
+    await ctl.save();
+  };
+  return (
+    <div className="sticky bottom-3 z-20 mt-4 flex items-center justify-between gap-3 rounded-xl border border-edge-2 bg-elevated px-4 py-2.5 shadow-lg">
+      <p className="text-sm text-content">You have unsaved changes.</p>
+      <div className="flex gap-2">
+        <Button size="sm" onClick={ctl.discard} disabled={ctl.saving}>
+          Discard
+        </Button>
+        <Button size="sm" variant="primary" onClick={save} loading={ctl.saving}>
+          Save changes
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export default function SmsSection() {
+  const ctl = useSmsControl();
+  const [view, setView] = useState<View>("delivery");
+  const [selected, setSelected] = useState("placed.ops");
+  const edit = (id: string) => {
+    setSelected(id);
+    setView("messages");
+  };
+  const saved = ctl.state?.config;
+
+  return (
+    <>
+      <Tabs
+        className="mb-4"
+        value={view}
+        onChange={setView}
+        items={[
+          { key: "delivery", label: "Delivery" },
+          { key: "routing", label: "Routing" },
+          { key: "messages", label: "Messages" },
+          { key: "timing", label: "Timing & safety" },
+        ]}
+      />
+      {saved?.paused && <p className="mb-4 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-danger-ink">SMS are paused: nothing is being sent. Switch it off under Timing &amp; safety.</p>}
+      {saved?.dryRun && !saved.paused && <p className="mb-4 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-ink">Dry run is on: SMS are logged but not sent.</p>}
+      {ctl.state && !ctl.state.smsConfigured && <p className="mb-4 rounded-lg border border-edge-2 bg-surface-1 px-3 py-2 text-xs text-content-muted">This Worker has no SendAfrica key, so no real SMS go out from here.</p>}
+
+      {view === "delivery" && <DeliveryTab />}
+      {view !== "delivery" && ctl.error && (
+        <Panel>
+          <PanelBody>
+            <p className="text-sm text-danger-ink">{ctl.error}</p>
+            <Button className="mt-3" size="sm" onClick={ctl.reload}>
+              Try again
+            </Button>
+          </PanelBody>
+        </Panel>
+      )}
+      {view !== "delivery" && !ctl.error && !ctl.state && <p className="text-sm text-content-muted">Loading…</p>}
+      {ctl.state && ctl.draft && view === "routing" && (
+        <>
+          <PageHeader title="SMS routing" description="Who is texted for each thing that happens to an order." />
+          <RoutingTab ctl={ctl} onEdit={edit} />
+        </>
+      )}
+      {ctl.state && ctl.draft && view === "messages" && (
+        <>
+          <PageHeader title="SMS messages" description="The wording of every SMS. Variables like {{code}} are filled in from the order." />
+          <MessagesTab ctl={ctl} selected={selected} onSelect={setSelected} />
+        </>
+      )}
+      {ctl.state && ctl.draft && view === "timing" && (
+        <>
+          <PageHeader title="Timing & safety" description="Reminder timing, hourly limits, and emergency switches." />
+          <TimingTab ctl={ctl} />
+        </>
+      )}
+      <SaveBar ctl={ctl} />
     </>
   );
 }

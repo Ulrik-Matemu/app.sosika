@@ -26,6 +26,8 @@ import { hourKey, reserveRateSlots, sendAndLog, SMS_HOURLY_CAPS, type PlannedSms
 import { linkDoc, linkUrl, newToken } from "../lib/vendorLinks";
 import { loadOrderSettings } from "../lib/orderSettings";
 import { opsNoPhoneLine, vendorLines, vendorPlacedSms, type MenuInfo } from "../lib/orderMessages";
+import { renderTemplate } from "../lib/smsCatalog";
+import { DEFAULT_LIMITS, DEFAULT_SMS_CONFIG, isEnabled, loadSmsConfig, opsRecipients, templateFor, vendorTarget, type SmsCaps, type SmsConfig } from "../lib/smsConfig";
 import { shortCode } from "../lib/smsText";
 import { ADMIN_OPS_PHONE } from "../lib/opsPhone";
 
@@ -34,9 +36,9 @@ type Doc = Record<string, unknown>;
 export { ADMIN_OPS_PHONE };
 
 /** An order older than this can't trigger its "placed" SMS (stops replay of old order ids). */
-export const PLACED_NOTICE_MAX_AGE_MIN = 15;
-export const DELIVERY_CODE_SMS_MAX = 2;
-export const DELIVERY_CODE_SMS_GAP_MIN = 5;
+export const PLACED_NOTICE_MAX_AGE_MIN = DEFAULT_LIMITS.placedMaxAgeMin;
+export const DELIVERY_CODE_SMS_MAX = DEFAULT_LIMITS.deliveryCodeMax;
+export const DELIVERY_CODE_SMS_GAP_MIN = DEFAULT_LIMITS.deliveryCodeGapMin;
 
 const DELIVERY_CODE_LIVE = new Set(["preparing", "ready_for_pickup", "out_for_delivery"]);
 
@@ -54,13 +56,13 @@ const tzs = (n: unknown) => `TZS ${Math.round(Number(n) || 0).toLocaleString("en
 
 
 /** Why an order may not (or may) trigger its placed-notice right now. */
-export function placedNoticeBlocker(order: Doc | null, now: Date): string | null {
+export function placedNoticeBlocker(order: Doc | null, now: Date, maxAgeMin = PLACED_NOTICE_MAX_AGE_MIN): string | null {
   if (!order) return "order-not-found";
   if (order.status !== "pending") return "order-not-pending";
   const created = new Date(String(order.timestamp ?? ""));
   if (Number.isNaN(created.getTime())) return "no-timestamp";
   const ageMin = (now.getTime() - created.getTime()) / 60000;
-  if (ageMin > PLACED_NOTICE_MAX_AGE_MIN || ageMin < -2) return "order-too-old";
+  if (ageMin > maxAgeMin || ageMin < -2) return "order-too-old";
   return null;
 }
 
@@ -106,7 +108,8 @@ export function composePlacedMessages(
   order: Doc,
   vendors: VendorInfo[],
   itemNames: Map<string, string>,
-  links?: PlacedLinks
+  links?: PlacedLinks,
+  cfg: SmsConfig = DEFAULT_SMS_CONFIG
 ): PlannedSms[] {
   const cart = (Array.isArray(order.cart) ? order.cart : []) as Doc[];
   const lineFor = (i: Doc) => `${Math.min(99, Math.max(1, Math.round(Number(i.quantity) || 1)))}x ${itemNames.get(String(i.id)) || "item"}`;
@@ -117,50 +120,58 @@ export function composePlacedMessages(
   const isBiryani = typeof order.scheduledForDate === "string";
   const isPreOrder = order.isFridayPreOrder === true;
   const vendorNames = vendors.map((v) => v.name).join(", ") || clean(order.vendor_name, 60) || "Vendor";
+  // The owner can switch any message off or reword it (admin_config/sms); defaults reproduce the original texts.
+  const render = (id: string, vars: Record<string, string | number>) => renderTemplate(templateFor(cfg, id), vars);
 
   const out: PlannedSms[] = [];
 
   const v1 = links !== undefined && !isBiryani;
+  // A vendor with nobody to text (no phone, or muted) gets flagged to ops with the reply link.
   const noPhoneLines = v1
-    ? vendors.filter((v) => !v.phone && links.urls.has(v.id)).map((v) => "\n" + opsNoPhoneLine(v.name, links.urls.get(v.id)!))
+    ? vendors.filter((v) => !vendorTarget(cfg, v.id, v.phone) && links.urls.has(v.id)).map((v) => "\n" + opsNoPhoneLine(v.name, links.urls.get(v.id)!))
     : [];
-  out.push({
-    role: "admin",
-    to: ADMIN_OPS_PHONE,
-    bucket: "admin",
-    message: `${isBiryani ? `New Friday Biryani ${isPreOrder ? "Pre-Order" : "Order"}!` : "New Sosika Order!"}\nOrder ID: ${orderId}${v1 ? ` (#${shortCode(orderId)})` : ""}\nVendor: ${vendorNames}\nItems: ${items(cart)}\nTotal: ${total}\nCustomer: +${customerPhone}\nLocation: ${area}${noPhoneLines.join("")}`,
-  });
+  if (isEnabled(cfg, "placed.ops")) {
+    const message = render("placed.ops", {
+      title: isBiryani ? `New Friday Biryani ${isPreOrder ? "Pre-Order" : "Order"}!` : "New Sosika Order!",
+      orderRef: `${orderId}${v1 ? ` (#${shortCode(orderId)})` : ""}`,
+      vendors: vendorNames,
+      items: items(cart),
+      total,
+      customerPhone,
+      area,
+      extra: noPhoneLines.join(""),
+    });
+    for (const to of opsRecipients(cfg)) out.push({ role: "admin", to, bucket: "admin", message });
+  }
 
-  if (/^255\d{9}$/.test(customerPhone)) {
-    const message = isBiryani
-      ? isPreOrder
-        ? `Habari! Pre-order yako ya Friday Biryani imepokelewa kwa ufanisi.\nOda ID: ${orderId}\nJumla: ${total}\nSiku ya Delivery: Ijumaa (${clean(order.scheduledForDate, 10)}). Ahsante!`
-        : `Habari! Oda yako ya Friday Biryani imepokelewa kwa ufanisi.\nOda ID: ${orderId}\nJumla: ${total}\nTunaiandaa sasa hivi. Ahsante!`
-      : v1
-        ? `Habari! Oda yako ya Sosika #${shortCode(orderId)} imetumwa kwa ${vendorNames}.\nJumla: ${total}\nTutakujulisha kwa SMS wakiithibitisha. Ahsante!`
-        : `Habari! Oda yako ya Sosika imepokelewa kwa ufanisi.\nOda ID: ${orderId}\nJumla: ${total}\nTunakujulisha punde itakapothibitishwa. Ahsante!`;
+  const customerId = isBiryani ? (isPreOrder ? "placed.customer.biryani_pre" : "placed.customer.biryani") : v1 ? "placed.customer.links" : "placed.customer.legacy";
+  if (/^255\d{9}$/.test(customerPhone) && isEnabled(cfg, customerId)) {
+    const message = render(customerId, { code: shortCode(orderId), vendors: vendorNames, total, orderId, date: clean(order.scheduledForDate, 10) });
     out.push({ role: "customer", to: customerPhone, bucket: `c_${customerPhone}`, message });
   }
 
+  const vendorId = v1 ? "placed.vendor.links" : "placed.vendor.legacy";
+  if (!isEnabled(cfg, vendorId)) return out;
   for (const v of vendors) {
+    const to = vendorTarget(cfg, v.id, v.phone);
     if (v1) {
       const url = links.urls.get(v.id);
-      if (!v.phone || !url) continue;
+      if (!to || !url) continue;
       out.push({
         role: "vendor",
-        to: normalizePhone(v.phone).replace("+", ""),
+        to,
         bucket: `v_${v.id}`,
-        message: vendorPlacedSms(orderId, order, vendorLines(order, v.id, links.menu), url),
+        message: vendorPlacedSms(orderId, order, vendorLines(order, v.id, links.menu), url, templateFor(cfg, vendorId)),
       });
       continue;
     }
-    if (!v.smsEnabled || !v.phone) continue;
+    if (!v.smsEnabled || !to) continue;
     const own = cart.filter((i) => i.vendor_id === v.id);
     out.push({
       role: "vendor",
-      to: normalizePhone(v.phone).replace("+", ""),
+      to,
       bucket: `v_${v.id}`,
-      message: `Sosika: ${v.name} unayo Oda Mpya!\nOda: ${orderId}\nBidhaa: ${items(own.length ? own : cart)}\nJumla: ${total}\nMteja: +${customerPhone}\nMahali: ${area}\nFungua Sosika Console kuthibitisha.`,
+      message: render(vendorId, { vendor: v.name, orderId, items: items(own.length ? own : cart), total, customerPhone, area }),
     });
   }
   return out;
@@ -179,13 +190,14 @@ export async function reservePlacedNotice(
   planned: PlannedSms[],
   now: Date,
   extraWrites: [string, Doc][] = [],
-  markerExtra: Doc = {}
+  markerExtra: Doc = {},
+  caps?: SmsCaps
 ): Promise<PlannedSms[] | null> {
   const markerPath = `order_notifications/${orderId}`;
   const marker = await tx.get(markerPath);
   if (marker && marker.placedNoticeAt) return null;
 
-  const allowed = await reserveRateSlots(tx, planned, now);
+  const allowed = await reserveRateSlots(tx, planned, now, caps);
   tx.set(markerPath, {
     orderId,
     placedNoticeAt: now,
@@ -227,8 +239,8 @@ async function handleOrderPlaced(c: Context<{ Bindings: Env; Variables: Variable
 
   const db = dbFor(c.env);
   const now = new Date();
-  const order = await db.getDoc(`orders/${orderId}`);
-  const blocker = placedNoticeBlocker(order, now);
+  const [order, cfg] = await Promise.all([db.getDoc(`orders/${orderId}`), loadSmsConfig(db)]);
+  const blocker = placedNoticeBlocker(order, now, cfg.limits.placedMaxAgeMin);
   if (blocker) return c.json({ success: true, sent: 0, reason: blocker });
 
   const vendorIds = (Array.isArray(order!.vendor_ids) ? (order!.vendor_ids as string[]) : []).slice(0, 5);
@@ -273,8 +285,8 @@ async function handleOrderPlaced(c: Context<{ Bindings: Env; Variables: Variable
     ]);
   }
 
-  const planned = composePlacedMessages(orderId, order!, vendors, itemNames, links);
-  const allowed = await db.runTransaction((tx) => reservePlacedNotice(tx, orderId, planned, now, extraWrites, markerExtra));
+  const planned = composePlacedMessages(orderId, order!, vendors, itemNames, links, cfg);
+  const allowed = await db.runTransaction((tx) => reservePlacedNotice(tx, orderId, planned, now, extraWrites, markerExtra, cfg.caps));
   if (allowed === null) return c.json({ success: true, sent: 0, reason: "already-notified" });
 
   // Per-order SMS log (role, ok, segments): the per-order SMS cost record.
@@ -297,13 +309,13 @@ orderNotificationRoutes.post("/orderDeliveryCode", async (c) => {
 });
 
 /** SMS-decision for the "send me my code" button; exported for tests. */
-export function deliveryCodeSmsBlocker(order: Doc | null, secrets: Doc | null, now: Date): string | null {
+export function deliveryCodeSmsBlocker(order: Doc | null, secrets: Doc | null, now: Date, limits: { deliveryCodeMax: number; deliveryCodeGapMin: number } = DEFAULT_LIMITS): string | null {
   if (!order) return "order-not-found";
   if (!order.riderId || !DELIVERY_CODE_LIVE.has(String(order.status))) return "no-active-delivery";
   if (!deliveryCodeOf(order, secrets)) return "no-code";
-  if ((Number(secrets?.codeSmsCount) || 0) >= DELIVERY_CODE_SMS_MAX) return "limit-reached";
+  if ((Number(secrets?.codeSmsCount) || 0) >= limits.deliveryCodeMax) return "limit-reached";
   const last = new Date(String(secrets?.codeSmsAt ?? ""));
-  if (!Number.isNaN(last.getTime()) && now.getTime() - last.getTime() < DELIVERY_CODE_SMS_GAP_MIN * 60000) return "too-soon";
+  if (!Number.isNaN(last.getTime()) && now.getTime() - last.getTime() < limits.deliveryCodeGapMin * 60000) return "too-soon";
   return null;
 }
 
@@ -312,11 +324,13 @@ orderNotificationRoutes.post("/sendDeliveryCodeSms", async (c) => {
   if (!orderId) throw invalidArgument("orderId is required.");
   const db: FirestoreClient = dbFor(c.env);
   const now = new Date();
+  const cfg = await loadSmsConfig(db);
+  if (!isEnabled(cfg, "delivery_code.customer")) return c.json({ success: false, reason: "disabled" });
 
   const reserved = await db.runTransaction(async (tx) => {
     const order = await tx.get(`orders/${orderId}`);
     const secrets = await tx.get(`order_secrets/${orderId}`);
-    const blocker = deliveryCodeSmsBlocker(order, secrets, now);
+    const blocker = deliveryCodeSmsBlocker(order, secrets, now, cfg.limits);
     if (blocker) return { blocker };
     tx.set(`order_secrets/${orderId}`, { codeSmsCount: (Number(secrets?.codeSmsCount) || 0) + 1, codeSmsAt: now });
     return { phone: String(order!.phone || ""), code: deliveryCodeOf(order, secrets)! };
@@ -331,7 +345,7 @@ orderNotificationRoutes.post("/sendDeliveryCodeSms", async (c) => {
     db,
     orderId,
     "delivery_code",
-    [{ role: "customer", to, bucket: `c_${to}`, message: `Sosika: Namba ya kuthibitisha oda yako ni ${reserved.code}. Mpe rider wako AKIFIKA tu. Oda: ${orderId.slice(-6)}` }],
+    [{ role: "customer", to, bucket: `c_${to}`, message: renderTemplate(templateFor(cfg, "delivery_code.customer"), { deliveryCode: reserved.code, orderRef: orderId.slice(-6) }) }],
     now
   );
   return c.json({ success: sent > 0 });

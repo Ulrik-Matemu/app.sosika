@@ -5,6 +5,9 @@
  *   - push to the customer's devices (every status below)
  *   - SMS to the customer on accepted / declined / expired, and to ops on
  *     expired, only while vendorLinks.enabled (the V1 launch switch)
+ *   - SMS to the customer on ready / out for delivery / delivered / cancelled,
+ *     which ship switched off: the owner turns them on in the console
+ *     (admin_config/sms). Who gets what, and the wording, is configurable there.
  *
  * SMS go through sendOrderSmsOnce, so a retried request can't double-send.
  */
@@ -12,9 +15,18 @@ import type { Env } from "./env";
 import type { FirestoreClient } from "./firestoreRest";
 import { sendPushToOrderCustomer } from "./fcm";
 import { sendOrderSmsOnce, type PlannedSms } from "./orderSms";
-import { customerAcceptedSms, customerDeclinedSms, customerExpiredSms, opsExpiredSms } from "./orderMessages";
+import {
+  customerAcceptedSms,
+  customerCancelledSms,
+  customerDeclinedSms,
+  customerDeliveredSms,
+  customerExpiredSms,
+  customerOutSms,
+  customerReadySms,
+  opsExpiredSms,
+} from "./orderMessages";
+import { DEFAULT_SMS_CONFIG, isEnabled, loadSmsConfig, opsRecipients, templateFor, type SmsConfig } from "./smsConfig";
 import type { TransitionResult } from "./orderMachine";
-import { ADMIN_OPS_PHONE } from "./opsPhone";
 import { normalizePhone } from "./phone";
 
 type Doc = Record<string, unknown>;
@@ -61,21 +73,45 @@ export function customerPhoneDigits(order: Doc): string | null {
   return /^255\d{9}$/.test(digits) ? digits : null;
 }
 
-/** The SMS a transition triggers, keyed for send-once. Pure; exported for tests. */
-export function smsForTransition(result: TransitionResult, expireMin: number): { key: string; planned: PlannedSms[] }[] {
+/**
+ * The SMS a transition triggers, keyed for send-once. Messages the owner has
+ * switched off are left out. `linksOn` is the vendor-links launch switch: the
+ * original accepted/declined/expired SMS only go while it's on. Pure; exported for tests.
+ */
+export function smsForTransition(
+  result: TransitionResult,
+  expireMin: number,
+  cfg: SmsConfig = DEFAULT_SMS_CONFIG,
+  linksOn = true
+): { key: string; planned: PlannedSms[] }[] {
   const { orderId, order, to } = result;
   const phone = customerPhoneDigits(order);
-  const toCustomer = (message: string): PlannedSms[] => (phone ? [{ role: "customer", to: phone, bucket: `c_${phone}`, message }] : []);
+  const toCustomer = (id: string, message: (tpl: string) => string): PlannedSms[] =>
+    phone && isEnabled(cfg, id) ? [{ role: "customer", to: phone, bucket: `c_${phone}`, message: message(templateFor(cfg, id)) }] : [];
+  const toOps = (id: string, message: (tpl: string) => string): PlannedSms[] =>
+    isEnabled(cfg, id) ? opsRecipients(cfg).map((p) => ({ role: "admin" as const, to: p, bucket: "admin", message: message(templateFor(cfg, id)) })) : [];
+  // The newer events return nothing at all while switched off (or with no phone).
+  const only = (key: string, planned: PlannedSms[]) => (planned.length > 0 ? [{ key, planned }] : []);
   switch (to) {
     case "preparing":
-      return [{ key: "cust_accepted", planned: toCustomer(customerAcceptedSms(orderId, order, Number(order.prepMinutes) || 20)) }];
+      return linksOn ? [{ key: "cust_accepted", planned: toCustomer("accepted.customer", (t) => customerAcceptedSms(orderId, order, Number(order.prepMinutes) || 20, t)) }] : [];
     case "declined":
-      return [{ key: "cust_declined", planned: toCustomer(customerDeclinedSms(orderId, order, String(order.declineReason || "other"))) }];
+      return linksOn ? [{ key: "cust_declined", planned: toCustomer("declined.customer", (t) => customerDeclinedSms(orderId, order, String(order.declineReason || "other"), t)) }] : [];
     case "expired":
-      return [
-        { key: "cust_expired", planned: toCustomer(customerExpiredSms(orderId, order)) },
-        { key: "ops_expired", planned: [{ role: "admin", to: ADMIN_OPS_PHONE, bucket: "admin", message: opsExpiredSms(orderId, order, expireMin) }] },
-      ];
+      return linksOn
+        ? [
+            { key: "cust_expired", planned: toCustomer("expired.customer", (t) => customerExpiredSms(orderId, order, t)) },
+            { key: "ops_expired", planned: toOps("expired.ops", (t) => opsExpiredSms(orderId, order, expireMin, t)) },
+          ]
+        : [];
+    case "ready_for_pickup":
+      return only("cust_ready", toCustomer("ready.customer", (t) => customerReadySms(orderId, order, t)));
+    case "out_for_delivery":
+      return only("cust_out", toCustomer("out_for_delivery.customer", (t) => customerOutSms(orderId, t)));
+    case "delivered":
+      return only("cust_delivered", toCustomer("delivered.customer", (t) => customerDeliveredSms(orderId, t)));
+    case "cancelled":
+      return only("cust_cancelled", toCustomer("cancelled.customer", (t) => customerCancelledSms(orderId, t)));
     default:
       return [];
   }
@@ -95,19 +131,20 @@ export async function runSideEffects(
     tasks.push(sendPushToOrderCustomer(env, db, result.order, { ...compose(vendorName, result.order), url: "/orders" }));
   }
 
-  if (opts.smsEnabled) {
-    // One after another: each claims its key on the same
-    // order_notifications doc, and parallel claims would just contend.
-    tasks.push(
-      (async () => {
-        for (const { key, planned } of smsForTransition(result, opts.expireMin)) {
-          await sendOrderSmsOnce(env, db, result.orderId, key, planned).catch((e) =>
-            console.warn(`[orderSideEffects] ${result.orderId} ${key}:`, e)
-          );
-        }
-      })()
-    );
-  }
+  // `smsEnabled` is the vendor-links launch switch; it only gates the original
+  // accepted / declined / expired SMS. The rest follow the owner's routing.
+  // One after another: each claims its key on the same order_notifications
+  // doc, and parallel claims would just contend.
+  tasks.push(
+    (async () => {
+      const cfg = await loadSmsConfig(db);
+      for (const { key, planned } of smsForTransition(result, opts.expireMin, cfg, opts.smsEnabled)) {
+        await sendOrderSmsOnce(env, db, result.orderId, key, planned).catch((e) =>
+          console.warn(`[orderSideEffects] ${result.orderId} ${key}:`, e)
+        );
+      }
+    })()
+  );
 
   const settled = await Promise.allSettled(tasks);
   for (const s of settled) if (s.status === "rejected") console.warn(`[orderSideEffects] ${result.orderId} ${result.to}:`, s.reason);

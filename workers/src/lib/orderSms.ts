@@ -11,10 +11,12 @@
 import type { Env } from "./env";
 import { sendSms, smsConfigured, type SmsResult } from "./sms";
 import { smsSegments } from "./smsText";
+import { loadSmsConfig, type SmsCaps, type SmsConfig } from "./smsConfig";
 
 type Doc = Record<string, unknown>;
 
-export type Role = "customer" | "admin" | "vendor";
+/** "admin" is ops (kept under that name so sms_messages history and metrics don't split). */
+export type Role = "customer" | "admin" | "vendor" | "rider";
 
 export interface PlannedSms {
   role: Role;
@@ -24,14 +26,15 @@ export interface PlannedSms {
 }
 
 /** Max SMS per recipient bucket per clock hour. */
-export const SMS_HOURLY_CAPS = { customer: 5, admin: 40, vendor: 20 } as const;
+/** Defaults; the owner can change them (admin_config/sms, lib/smsConfig.ts). */
+export const SMS_HOURLY_CAPS: SmsCaps = { customer: 5, admin: 40, vendor: 20, rider: 20 };
 
 export function hourKey(now: Date): string {
   return now.toISOString().slice(0, 13).replace(/\D/g, ""); // yyyymmddhh (UTC)
 }
 
-const capFor = (bucket: string) =>
-  bucket === "admin" ? SMS_HOURLY_CAPS.admin : bucket.startsWith("v_") ? SMS_HOURLY_CAPS.vendor : SMS_HOURLY_CAPS.customer;
+const capFor = (bucket: string, caps: SmsCaps) =>
+  bucket === "admin" ? caps.admin : bucket.startsWith("v_") ? caps.vendor : bucket.startsWith("r_") ? caps.rider : caps.customer;
 
 export interface TxLike {
   get(path: string): Promise<Doc | null>;
@@ -40,10 +43,12 @@ export interface TxLike {
 
 export interface SmsDb {
   runTransaction<T>(fn: (tx: TxLike) => Promise<T>): Promise<T>;
+  /** Present on the real client; lets sends read admin_config/sms. Absent in unit-test fakes (= defaults). */
+  getDoc?(path: string): Promise<Doc | null>;
 }
 
 /** Reserves hourly slots inside the caller's transaction; returns the messages allowed to go out. */
-export async function reserveRateSlots(tx: TxLike, planned: PlannedSms[], now: Date): Promise<PlannedSms[]> {
+export async function reserveRateSlots(tx: TxLike, planned: PlannedSms[], now: Date, caps: SmsCaps = SMS_HOURLY_CAPS): Promise<PlannedSms[]> {
   const hour = hourKey(now);
   const allowed: PlannedSms[] = [];
   const counts = new Map<string, number>();
@@ -51,7 +56,7 @@ export async function reserveRateSlots(tx: TxLike, planned: PlannedSms[], now: D
     const path = `sms_rate/${sms.bucket}_${hour}`;
     if (!counts.has(path)) counts.set(path, Number((await tx.get(path))?.count) || 0);
     const n = counts.get(path)!;
-    if (n >= capFor(sms.bucket)) continue;
+    if (n >= capFor(sms.bucket, caps)) continue;
     counts.set(path, n + 1);
     allowed.push(sms);
   }
@@ -128,6 +133,17 @@ export async function appendSmsLog(db: SmsDb, orderId: string, entries: SmsLogEn
 }
 
 /**
+ * One send, honouring the console's switches: "paused" sends nothing, "dry run"
+ * logs what would have gone out. Both come back as a not-ok result with that
+ * error, so the order's SMS log shows exactly why someone wasn't texted.
+ */
+export async function deliver(env: Env, cfg: SmsConfig, to: string, message: string): Promise<SmsResult> {
+  if (cfg.paused) return { ok: false, error: "paused" };
+  if (cfg.dryRun) return { ok: false, error: "dry-run" };
+  return sendSms(env, to, message);
+}
+
+/**
  * Sends `list` and logs every message. `capped` are messages the hourly cap
  * held back; they are logged as not sent (error "rate-capped") so the order's
  * record shows that someone wasn't told, and why.
@@ -141,9 +157,10 @@ export async function sendAndLog(
   now: Date,
   capped: PlannedSms[] = []
 ): Promise<number> {
-  const dryRun = !smsConfigured(env);
+  const cfg = await loadSmsConfig(db);
+  const dryRun = !smsConfigured(env) || cfg.dryRun || cfg.paused;
   const results = [
-    ...(await Promise.all(list.map(async (s) => ({ s, r: await sendSms(env, s.to, s.message) })))),
+    ...(await Promise.all(list.map(async (s) => ({ s, r: await deliver(env, cfg, s.to, s.message) })))),
     ...capped.map((s) => ({ s, r: { ok: false, error: "rate-capped" } as SmsResult })),
   ];
   await appendSmsLog(
@@ -167,7 +184,7 @@ export async function sendAndLog(
 
 /** An SMS that belongs to no order (e.g. the low-balance alert): sent, then recorded in sms_messages. */
 export async function sendSystemSms(env: Env, db: SmsDb, key: string, sms: PlannedSms, now = new Date()): Promise<boolean> {
-  const r = await sendSms(env, sms.to, sms.message);
+  const r = await deliver(env, await loadSmsConfig(db), sms.to, sms.message);
   const [path, record] = smsRecord(null, key, sms, r, now);
   await db
     .runTransaction(async (tx) => {
@@ -190,12 +207,13 @@ export async function sendOrderSmsOnce(
   now = new Date()
 ): Promise<number | "already-sent"> {
   if (planned.length === 0) return 0;
+  const { caps } = await loadSmsConfig(db);
   const allowed = await db.runTransaction(async (tx) => {
     const path = `order_notifications/${orderId}`;
     const doc = await tx.get(path);
     const sent = (doc?.sent as Doc | undefined) || {};
     if (sent[key]) return null;
-    const ok = await reserveRateSlots(tx, planned, now);
+    const ok = await reserveRateSlots(tx, planned, now, caps);
     tx.set(path, { orderId, sent: { ...sent, [key]: now } });
     return ok;
   });

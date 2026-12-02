@@ -258,6 +258,7 @@ service cloud.firestore {
     //   customer_stats   per-customer order days, keyed by a phone hash
     //   system_health    heartbeats; health_daily: error counts per day
     //   admin_audit      admin actions made through the Worker
+    //   admin_config     SMS routing/templates/ops phones (+ _history of every save)
     match /sms_messages/{id} {
       allow read: if isAdmin();
       allow write: if false;
@@ -279,6 +280,17 @@ service cloud.firestore {
       allow write: if false;
     }
     match /admin_audit/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    // Admin-controlled settings the Worker reads (SMS routing, templates, ops
+    // phone numbers). Not public like system_settings: it holds phone numbers.
+    // Written only by the Worker's audited /admin/sms/save.
+    match /admin_config/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /admin_config_history/{id} {
       allow read: if isAdmin();
       allow write: if false;
     }

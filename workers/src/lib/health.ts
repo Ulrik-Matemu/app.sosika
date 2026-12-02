@@ -14,7 +14,8 @@ import { dbFor } from "./db";
 import { eatDay } from "./metrics";
 import { fetchSmsBalance, type SmsBalance } from "./sms";
 import { sendSystemSms } from "./orderSms";
-import { ADMIN_OPS_PHONE } from "./opsPhone";
+import { isEnabled, loadSmsConfig, opsRecipients, templateFor } from "./smsConfig";
+import { renderTemplate } from "./smsCatalog";
 
 type Doc = Record<string, unknown>;
 
@@ -71,12 +72,11 @@ export async function checkSmsBalance(env: Env, now = new Date(), opts: { alert?
     const today = eatDay(now);
     const fields: Doc = { balanceAt: now, smsBalance: result.balance, smsBalanceRaw: result.raw, smsBalanceError: result.error ?? null };
     if (opts.alert !== false && result.balance !== null && result.balance < min && health?.lowBalanceAlertDay !== today) {
-      await sendSystemSms(env, db, "low_balance", {
-        role: "admin",
-        to: ADMIN_OPS_PHONE,
-        bucket: "admin",
-        message: `Sosika: salio la SMS (SendAfrica) ni ${result.balance}, chini ya ${min}. Ongeza salio ili SMS za oda ziendelee.`,
-      });
+      const cfg = await loadSmsConfig(db);
+      if (isEnabled(cfg, "low_balance.ops")) {
+        const message = renderTemplate(templateFor(cfg, "low_balance.ops"), { balance: result.balance, min });
+        for (const to of opsRecipients(cfg)) await sendSystemSms(env, db, "low_balance", { role: "admin", to, bucket: "admin", message });
+      }
       fields.lowBalanceAlertDay = today;
     }
     await db.patchDoc(HEALTH_DOC, fields);

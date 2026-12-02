@@ -260,6 +260,8 @@ describe("server-only order collections", () => {
       "system_health/worker",
       "health_daily/2026-11-30",
       "admin_audit/a1",
+      "admin_config/sms",
+      "admin_config_history/h1",
     ];
     await seed(Object.fromEntries(paths.map((p) => [p, { x: 1 }])));
     for (const p of paths) {
