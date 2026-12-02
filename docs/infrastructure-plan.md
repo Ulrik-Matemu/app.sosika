@@ -670,7 +670,7 @@ Branched from `main`. First of the admin control-plane series (C1 foundations, C
 - **Audit log** section (System): search, action filter, load older, a detail panel with what changed. Health keeps a short "latest" list.
 - `/admin/*` has a per-IP rate limit (RL_EXPENSIVE, 30/min).
 
-**Deploy:** rules and Worker together (`firebase deploy --only firestore:rules`, then `cd workers && npx wrangler deploy`), then push the frontend. **Rollback:** redeploy the previous rules and Worker; the old client's direct writes work again under the old rules.
+**Deploy order for the whole admin series: `docs/deploy-admin-series.md` (Worker → frontend → rules).** **Rollback:** redeploy the previous rules and Worker; the old client's direct writes work again under the old rules.
 
 ## C2 · `admin/c2-sms-control`: the owner controls SMS (not deployed)
 
@@ -692,7 +692,7 @@ Newly sendable, **off by default**: customer SMS on ready, on the way, delivered
 - Worker tests: 124 pass (26 new). Rules tests: 63 pass. `scripts/e2e-sms-control.sh` runs the config end to end on the emulator (`E2E_PORT` picks the port).
 
 ### Deploy
-1. **Rules, then Worker, then frontend** (as C1). With no `admin_config/sms` document, behaviour is exactly as before.
+1. **Order: `docs/deploy-admin-series.md`** (Worker → frontend → rules). With no `admin_config/sms` document, behaviour is exactly as before.
 2. Open Admin → SMS → Routing to check the grid, send yourself a test from Messages, then change things.
 **Rollback:** Pause/Dry run can be undone from the page. To revert fully, redeploy the previous Worker; an unread `admin_config/sms` is harmless.
 
@@ -720,7 +720,7 @@ Built on C2 (and C1).
 - Not done here (later milestones): approving riders and viewing their documents (C4), login-as (C5), activity (C6). Vendor profile and menu edits stay in Vendors.
 
 ### Deploy
-Worker, then frontend (no rules or index changes in C3). **Rollback:** redeploy the previous Worker; created accounts remain valid.
+Order: `docs/deploy-admin-series.md` (no rules or index changes in C3). **Rollback:** redeploy the previous Worker; created accounts remain valid.
 
 ### Running the admin console locally against the emulators
 `npm run dev:emulators` plus a dev Worker pointed at the emulators:
@@ -754,7 +754,7 @@ Reconciled `main`'s rider rules with what the rider app on `feature/rider-dispat
 - Not in C4: rider payments/ledger (branch only), login-as (C5), activity (C6).
 
 ### Deploy
-Rules, then Worker, then frontend. **Rollback:** previous rules and Worker; riders stay as they were.
+Order: `docs/deploy-admin-series.md`. **Rollback:** previous rules and Worker; riders stay as they were.
 
 ## C5 · `admin/c5-impersonation`: log in as a user (not deployed)
 
@@ -779,7 +779,7 @@ Click it, optionally say why, confirm, and a **new tab** opens signed in as that
 Worker: 176 pass (new: token signing verified with a public key, claim handling, one-hour cap, route guards, blocked routes, audit trail, order-event actor). Rules: 77 pass (3 new rules tests fail on the old rules). Checked end to end in a browser against the emulators: vendor and customer log-in-as, banner, Exit, admin session unaffected, accept-order recorded with `via`, audit rows. To run it locally see "Running the admin console locally against the emulators" under C4; the Auth emulator mints and accepts unsigned tokens on loopback only.
 
 ### Deploy
-Rules, then Worker, then frontend. Nothing to configure. **Rollback:** previous Worker (the button then just fails) and rules. Sessions already open end within the hour.
+Order: `docs/deploy-admin-series.md`. Nothing to configure. **Rollback:** previous Worker (the button then just fails) and rules. Sessions already open end within the hour.
 
 ## C6 · `admin/c6-activity`: activity monitoring (not deployed)
 
@@ -806,7 +806,7 @@ No single signal covers everyone, so it blends: Firebase Auth's last token refre
 - Checked in a browser against the emulators with seeded data: the Activity page, the deep link into Accounts, the Last active column and an account's Activity tab. The emulator stamps a sign-in at account creation, so in local testing every new account looks "online".
 
 ### Deploy
-Rules (for `user_presence`), then Worker, then frontend. **Rollback:** previous Worker and rules; presence docs are harmless.
+Order: `docs/deploy-admin-series.md` (the rules add `user_presence`; until they're live the history/last-seen reads degrade quietly). **Rollback:** previous Worker and rules; presence docs are harmless.
 
 ## C7 (first part) · `admin/c7-levers`: admin roles and two-step verification (not deployed)
 
@@ -837,6 +837,6 @@ Worker: 206 pass (roles, claims, guards, MFA route, owner-only routes outside `/
 **Not verified:** the authenticator enrolment and the code prompt at sign-in. The Auth emulator doesn't support authenticator apps (it answers "Missing phoneEnrollmentInfo"), so this needs a check against the real `sosika-dev` project once TOTP is enabled there.
 
 ### Deploy
-1. Frontend + Worker + rules together are fine: nobody is affected until an admin switches things on (no role = owner, no `mfa` claim = no second-factor check). Deploy rules **after** the Worker so the new claims are understood everywhere.
+1. Frontend + Worker + rules together are fine: nobody is affected until an admin switches things on (no role = owner, no `mfa` claim = no second-factor check). Deploy the rules **after** the Worker (see `docs/deploy-admin-series.md`).
 2. Enable TOTP in Firebase (above), set your own account up, make it mandatory, then give teammates roles.
 **Rollback:** previous Worker/rules/frontend. Admins who turned MFA on keep the claim; remove it with `--mfa=off` if you roll back the sign-in screen. New client dependency: `qrcode` (both lockfiles updated).
