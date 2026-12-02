@@ -552,3 +552,34 @@ describe("users: profiles are self-written, admin changes go through the Worker 
     await assertFails(updateDoc(doc(admin(), "users/c1"), { displayName: "Edited" }));
   });
 });
+
+describe("log in as: an impersonated session can't take over push or location (admin/c5-impersonation)", () => {
+  const imp = (uid, claims = {}) => as(uid, { imp: "adminUid", ...claims });
+  const token = (t, over = {}) => ({ token: t, userId: "guest", updatedAt: serverTimestamp(), platform: "web", userAgent: "test", ...over });
+
+  it("can't register the admin's device for the user's push notifications", async () => {
+    await assertFails(setDoc(doc(imp("c1", { phone_number: "+255712345678" }), "fcm_tokens/tokI"), token("tokI", { verifiedPhone: "+255712345678" })));
+    await assertFails(setDoc(doc(imp("c1"), "fcm_tokens/tokI"), token("tokI")));
+    // the same writes from the real user, and from a signed-out guest, still work
+    await assertSucceeds(setDoc(doc(as("c1", { phone_number: "+255712345678" }), "fcm_tokens/tokR"), token("tokR", { verifiedPhone: "+255712345678" })));
+    await assertSucceeds(setDoc(doc(anon(), "fcm_tokens/tokG"), token("tokG")));
+  });
+
+  it("can't update an existing token either", async () => {
+    await seed({ "fcm_tokens/tokU": { token: "tokU", userId: "guest", platform: "web" } });
+    await assertFails(setDoc(doc(imp("c1"), "fcm_tokens/tokU"), token("tokU"), { merge: true }));
+  });
+
+  it("a rider session can't report location or presence", async () => {
+    await seed({ "riders/r1": { uid: "r1", verificationStatus: "approved", isSuspended: false }, "rider_presence/r1": { uid: "r1", isOnline: false } });
+    await assertFails(setDoc(doc(imp("r1"), "rider_presence/r2"), { uid: "r2" }));
+    await assertFails(updateDoc(doc(imp("r1"), "rider_presence/r1"), { isOnline: false, lastSeenAt: new Date() }));
+    await assertSucceeds(updateDoc(doc(as("r1"), "rider_presence/r1"), { isOnline: false, lastSeenAt: new Date() }));
+  });
+
+  it("is otherwise a normal session for that user (it can read and write their own data)", async () => {
+    await assertSucceeds(setDoc(doc(imp("vendorUid"), "vendors/vendorUid"), { name: "Renamed by support", is_open: true }, { merge: true }));
+    await assertFails(updateDoc(doc(imp("vendorUid"), "vendors/vendorUid"), { is_approved: true })); // still no self-approval
+    await assertFails(getDoc(doc(imp("vendorUid"), "admin_audit/x"))); // and never admin
+  });
+});

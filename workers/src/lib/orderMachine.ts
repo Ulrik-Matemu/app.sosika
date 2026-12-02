@@ -27,7 +27,8 @@ export type OrderStatus =
   | "cancelled";
 
 export type Actor =
-  | { kind: "vendor"; uid: string }
+  /** `via` = the admin who was logged in as this vendor (so the event log can tell). */
+  | { kind: "vendor"; uid: string; via?: string }
   | { kind: "vendor_link"; vendorId: string }
   | { kind: "admin"; uid: string }
   | { kind: "system"; reason: string };
@@ -144,6 +145,7 @@ export function transitionFields(to: OrderStatus, actor: Actor, input: Transitio
 function actorRecord(actor: Actor): Doc {
   switch (actor.kind) {
     case "vendor":
+      return { kind: actor.kind, uid: actor.uid, ...(actor.via ? { via: actor.via } : {}) };
     case "admin":
       return { kind: actor.kind, uid: actor.uid };
     case "vendor_link":

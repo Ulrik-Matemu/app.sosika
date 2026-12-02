@@ -2,6 +2,11 @@ import type { Context, Next } from "hono";
 import type { Env, Variables } from "./env";
 import { verifyFirebaseIdToken } from "./verifyIdToken";
 import { unauthenticated, permissionDenied } from "./errors";
+import { audit } from "./audit";
+import { dbFor } from "./db";
+
+/** Worker routes an admin can't use through someone else's account (they'd act on the real person's money or subscription). */
+export const IMPERSONATION_BLOCKED = new Set(["/verifyVendorSubscription"]);
 
 type Ctx = Context<{ Bindings: Env; Variables: Variables }>;
 
@@ -16,6 +21,13 @@ export async function requireAuth(c: Ctx, next: Next): Promise<Response | void> 
     c.set("user", user);
   } catch (e) {
     throw unauthenticated(`Invalid or expired session: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const user = c.get("user");
+  if (user?.imp) {
+    // An admin is logged in as this user. Some things stay off limits, and everything else is on the record.
+    const path = new URL(c.req.url).pathname;
+    if (IMPERSONATION_BLOCKED.has(path)) throw permissionDenied("That isn't available while you're logged in as someone else.");
+    await audit(dbFor(c.env), { uid: user.imp, email: user.impEmail }, "impersonated_request", path, { as: user.uid, method: c.req.method });
   }
   await next();
 }

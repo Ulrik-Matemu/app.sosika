@@ -14,7 +14,14 @@ export interface VerifiedUser {
   uid: string;
   admin: boolean;
   email?: string;
+  /** Set when an admin is logged in as this user: the admin's uid. Never true for `admin`. */
+  imp?: string;
+  /** The admin's email, for the audit log. */
+  impEmail?: string;
 }
+
+/** A "log in as" session ends after this long, however it's kept alive (counted from the moment of sign-in). */
+export const IMP_MAX_SECONDS = 60 * 60;
 
 /** Only a loopback address counts as "the emulator on this machine". */
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/;
@@ -49,9 +56,17 @@ export async function verifyFirebaseIdToken(idToken: string, projectId: string, 
     throw new Error("Token auth_time is in the future.");
   }
 
+  const imp = typeof payload.imp === "string" && payload.imp ? payload.imp : undefined;
+  if (imp) {
+    const signedInAt = typeof payload.auth_time === "number" ? payload.auth_time : typeof payload.iat === "number" ? payload.iat : 0;
+    if (!signedInAt || Date.now() / 1000 - signedInAt > IMP_MAX_SECONDS) throw new Error("This log-in-as session has expired.");
+  }
+
   return {
     uid: payload.sub,
-    admin: payload.admin === true,
+    // An impersonated session never carries admin powers, whatever the token says.
+    admin: !imp && payload.admin === true,
     email: typeof payload.email === "string" ? payload.email : undefined,
+    ...(imp ? { imp, ...(typeof payload.impEmail === "string" ? { impEmail: payload.impEmail } : {}) } : {}),
   };
 }

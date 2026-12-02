@@ -1,5 +1,6 @@
 import { messaging, getToken, customerAuth, customerDb } from "../firebase";
 import { doc, setDoc, serverTimestamp, deleteField } from "firebase/firestore";
+import { isImpersonating } from "../lib/impersonation";
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY;
 
@@ -24,6 +25,8 @@ export const initializeNotifications = async (
   promptIfNeeded = false
 ): Promise<string | null> => {
   try {
+    // An admin logged in as someone must never register their own browser for that person's pushes.
+    if (isImpersonating()) return null;
     if (!notificationsSupported()) {
       console.warn("Push notifications not supported in this browser");
       return null;
@@ -83,6 +86,7 @@ export const getActiveCustomerPhone = (): string | null => {
  * push targeting needs.
  */
 export const saveTokenToFirestore = async (userId: string, token: string) => {
+  if (isImpersonating()) return;
   // Phone targeting only trusts a number proven by phone sign-in: the doc gets
   // `verifiedPhone` from the customer's phone-auth session, and
   // firestore.rules reject it unless it equals that session's

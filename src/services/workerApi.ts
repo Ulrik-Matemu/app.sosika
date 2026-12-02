@@ -274,6 +274,14 @@ export type CreateAccountInput =
 export function adminCreateAccount(input: CreateAccountInput) {
   return callWorker<{ success: boolean; uid: string }>("/admin/accounts/create", input, { auth: true });
 }
+/** A short-lived token to sign in as a user in a new tab (see src/lib/impersonation.ts). Audited server-side. */
+export function adminImpersonate(uid: string, reason: string) {
+  return callWorker<{ token: string; tokenExpiresIn: number; sessionSeconds: number; target: { uid: string; name: string; email: string | null; phone: string | null } }>(
+    "/admin/users/impersonate",
+    { uid, reason },
+    { auth: true }
+  );
+}
 export function adminUpdateAccount(type: AccountType, uid: string, patch: Record<string, string>) {
   return callWorker<{ success: boolean; before: Record<string, unknown>; after: Record<string, unknown> }>("/admin/accounts/update", { type, uid, patch }, { auth: true });
 }

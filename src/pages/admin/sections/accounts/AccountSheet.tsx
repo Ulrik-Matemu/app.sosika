@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { KeyRound, LogOut, ShieldCheck, ShieldOff, Wand2 } from "lucide-react";
+import { ExternalLink, KeyRound, LogIn, LogOut, ShieldCheck, ShieldOff, Wand2 } from "lucide-react";
 import { Badge, Button, DetailList, Field, Input, Sheet, Tabs, dateTime, notify, timeAgo, useConfirm } from "../../../../components/admin/ui";
 import {
   adminCreateAccount,
+  adminImpersonate,
   adminLookupUser,
   adminResetCredential,
   adminRevokeUserSessions,
@@ -12,6 +13,7 @@ import {
   type AdminAuthUser,
 } from "../../../../services/workerApi";
 import { SecretBox } from "./Secret";
+import { impersonationUrl } from "../../../../lib/impersonation";
 import { randomSecret, type AccountRow } from "./useAccounts";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -251,8 +253,73 @@ function SecurityTab({ row }: { row: AccountRow }) {
   );
 }
 
+const EXPLAIN: Record<AccountRow["type"], string> = {
+  customer: "You'll see the app as they do: their orders, wallet and saved details. If you place or cancel an order, that's a real order.",
+  vendor: "You'll see their dashboard and menu. Accepting or declining an order texts the customer for real, and menu changes go live.",
+  rider: "You'll see their rider app. Their location and push notifications are never touched from your device.",
+};
+
+function LoginAsTab({ row }: { row: AccountRow }) {
+  const confirm = useConfirm();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+
+  const start = async () => {
+    const ok = await confirm({
+      title: `Log in as ${row.name}?`,
+      description: "A new tab opens, signed in as them. It's recorded in the Audit log with your name, and so is every action you take there. Buying or verifying a subscription is blocked from their account.",
+      confirmLabel: "Log in as them",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusy(true);
+    setLink(null);
+    // Open the tab now, inside the click, so the browser doesn't block it; point it at the link once we have it.
+    const tab = window.open("about:blank", "_blank");
+    try {
+      const r = await adminImpersonate(row.uid, reason.trim());
+      const url = impersonationUrl(window.location.origin, { token: r.token, type: row.type, uid: row.uid, name: r.target.name, sessionSeconds: r.sessionSeconds });
+      if (tab) tab.location.href = url;
+      else setLink(url); // pop-ups blocked: offer a link instead (valid for 2 minutes)
+      notify.success(`Logged in as ${r.target.name}`, "Opened in a new tab.");
+    } catch (e) {
+      tab?.close();
+      notify.error("Couldn't log in as them", e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-content-secondary">{EXPLAIN[row.type]}</p>
+      <ul className="list-disc space-y-1 pl-5 text-xs text-content-muted">
+        <li>Their account must be able to sign in (not blocked).</li>
+        <li>The session ends by itself after 60 minutes. A red bar at the top of the tab shows who you are and has an Exit button.</li>
+        <li>Your own admin session isn't affected.</li>
+      </ul>
+      <Field label="Why? (optional, kept in the Audit log)" htmlFor="imp-reason">
+        <Input id="imp-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="e.g. Checking the menu prices they reported" />
+      </Field>
+      <Button variant="danger" onClick={start} loading={busy}>
+        <LogIn className="h-3.5 w-3.5" /> Log in as {row.name}
+      </Button>
+      {link && (
+        <p className="text-sm">
+          Your browser blocked the new tab.{" "}
+          <a href={link} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-accent-ink hover:underline" onClick={() => setLink(null)}>
+            Open it here <ExternalLink className="h-3.5 w-3.5" />
+          </a>{" "}
+          (link works for 2 minutes)
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AccountSheet({ row, onClose, onSaved }: { row: AccountRow; onClose: () => void; onSaved: () => void }) {
-  const [tab, setTab] = useState<"details" | "security">("details");
+  const [tab, setTab] = useState<"details" | "security" | "login">("details");
   return (
     <Sheet
       open
@@ -265,8 +332,8 @@ export function AccountSheet({ row, onClose, onSaved }: { row: AccountRow; onClo
       }
       description={`${row.type} · uid ${row.uid}`}
     >
-      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ key: "details", label: "Details" }, { key: "security", label: "Sign-in & security" }]} />
-      {tab === "details" ? <DetailsTab key={fieldsFor(row).map((f) => f.value).join("|")} row={row} onSaved={onSaved} /> : <SecurityTab row={row} />}
+      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ key: "details", label: "Details" }, { key: "security", label: "Sign-in & security" }, { key: "login", label: "Log in as" }]} />
+      {tab === "details" ? <DetailsTab key={fieldsFor(row).map((f) => f.value).join("|")} row={row} onSaved={onSaved} /> : tab === "security" ? <SecurityTab row={row} /> : <LoginAsTab row={row} />}
     </Sheet>
   );
 }

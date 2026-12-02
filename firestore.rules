@@ -14,6 +14,14 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.admin == true;
     }
 
+    // An admin "logging in as" a user gets a session whose token carries `imp`
+    // (the admin's uid). It must not register the admin's device for that
+    // user's push notifications, or report a rider's location from the admin's
+    // device. Signed-out guests (no token at all) are unaffected.
+    function notImpersonating() {
+      return request.auth == null || !('imp' in request.auth.token);
+    }
+
     // -----------------------------
     // Vendors
     // -----------------------------
@@ -470,9 +478,11 @@ service cloud.firestore {
       // a device can no longer register itself under someone else's number.
       // The legacy free-text `phone` field can't be written any more and is
       // ignored server-side.
-      allow create: if request.resource.data.keys().hasOnly(fcmTokenKeys())
+      allow create: if notImpersonating()
+        && request.resource.data.keys().hasOnly(fcmTokenKeys())
         && fcmTokenDocIsValid(tokenId);
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(fcmTokenKeys())
+      allow update: if notImpersonating()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(fcmTokenKeys())
         && fcmTokenDocIsValid(tokenId);
       allow delete: if isAdmin();
     }
@@ -673,10 +683,11 @@ service cloud.firestore {
     match /rider_presence/{uid} {
       allow read: if isSelf(uid) || isAdmin();
 
-      allow create: if isSelf(uid) && request.resource.data.uid == uid;
+      allow create: if isSelf(uid) && notImpersonating() && request.resource.data.uid == uid;
 
       allow update: if (
           isSelf(uid)
+          && notImpersonating()
           && riderPresenceKeysAreValid()
           && (
             request.resource.data.isOnline == false

@@ -6,6 +6,7 @@
  *   POST /admin/accounts/create {type: "customer"|"vendor"|"rider", ...}
  *   POST /admin/accounts/update {type, uid, patch}
  *   POST /admin/accounts/resetCredential {type, uid, secret}
+ *   POST /admin/users/impersonate {uid, reason?}   "log in as": a 2-minute custom token for the browser (audited)
  *
  * Auth and Firestore are kept in step (the old console edited only Firestore,
  * which could break a vendor's login). An admin account can never be created or
@@ -23,6 +24,9 @@ import { audit } from "../lib/audit";
 import { failedPrecondition, invalidArgument, notFound, permissionDenied } from "../lib/errors";
 import { createUser, lookupUser, manageableUser, revokeUserSessions, updateUser, UID_RE, type UserPatch } from "../lib/authAdmin";
 import { normalizePhone } from "../lib/phone";
+import { CUSTOM_TOKEN_TTL_SECONDS, mintImpersonationToken } from "../lib/customToken";
+import { IMP_MAX_SECONDS } from "../lib/verifyIdToken";
+import { reserveRateSlots, SMS_HOURLY_CAPS } from "../lib/orderSms";
 
 type Doc = Record<string, unknown>;
 type App = Hono<{ Bindings: Env; Variables: Variables }>;
@@ -263,5 +267,29 @@ export function registerAccountRoutes(app: App): void {
     await revokeUserSessions(c.env, uid); // old sessions end; they sign in with the new secret
     await audit(dbFor(c.env), c.get("user"), "reset_credential", docPath(type, uid), { type, kind: type === "rider" ? "pin" : "password" });
     return c.json({ success: true });
+  });
+
+  app.post("/admin/users/impersonate", async (c) => {
+    const b = await body(c);
+    const uid = uidOf(b.uid);
+    const reason = String(b.reason ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
+    const admin = c.get("user");
+    const target = await manageableUser(c.env, admin?.uid, uid); // not yourself, not an admin, and it exists
+    if (target.disabled) throw failedPrecondition("That account is blocked. Unblock it first if you need to log in as them.");
+
+    const db = dbFor(c.env);
+    const now = new Date();
+    // A brake on how often one admin can start these (the same hourly counters the SMS caps use).
+    const allowed = await db.runTransaction((tx) => reserveRateSlots(tx, [{ role: "admin", to: "x", bucket: `imp_${admin?.uid}`, message: "" }], now, { ...SMS_HOURLY_CAPS, customer: 20 }));
+    if (allowed.length === 0) throw failedPrecondition("That's a lot of log-ins in an hour. Try again later.");
+
+    const token = await mintImpersonationToken(c.env, uid, admin!.uid, now.getTime(), admin?.email);
+    await audit(db, admin, "impersonate_start", `users/${uid}`, { reason, target: { email: target.email, phone: target.phoneNumber, name: target.displayName } }, now);
+    return c.json({
+      token,
+      tokenExpiresIn: CUSTOM_TOKEN_TTL_SECONDS,
+      sessionSeconds: IMP_MAX_SECONDS,
+      target: { uid, name: target.displayName || target.email || target.phoneNumber || uid, email: target.email, phone: target.phoneNumber },
+    });
   });
 }

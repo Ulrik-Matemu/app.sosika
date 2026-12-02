@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --hookTimeout=60000",
     "test:emulator": "cd ../.. && firebase emulators:exec --only firestore,storage --project demo-sosika-rules \"npm --prefix tests/rules test\""
   },
   "devDependencies": {

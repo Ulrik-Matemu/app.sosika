@@ -31,7 +31,7 @@ orderRoutes.post("/transitionOrder", requireAuth, async (c) => {
   if (!body.to || !DASHBOARD_TARGETS.includes(body.to as OrderStatus)) throw invalidArgument("Unsupported target status.");
 
   const user = c.get("user")!;
-  const actor: Actor = user.admin ? { kind: "admin", uid: user.uid } : { kind: "vendor", uid: user.uid };
+  const actor: Actor = user.admin ? { kind: "admin", uid: user.uid } : { kind: "vendor", uid: user.uid, ...(user.imp ? { via: user.imp } : {}) };
 
   const db = dbFor(c.env);
   const result = await transitionOrder(db, body.orderId, body.to as OrderStatus, actor, {

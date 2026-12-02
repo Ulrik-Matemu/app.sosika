@@ -42,6 +42,7 @@ import RecipeSubcategoryPage from "./pages/recipes/RecipeSubcategoryPage";
 import RecipeDetailPage from "./pages/recipes/RecipeDetailPage";
 import RecipeSubmitPage from "./pages/recipes/RecipeSubmitPage";
 import NotificationHandler from "./components/my-components/notification-handler";
+import ImpersonationBanner from "./components/my-components/ImpersonationBanner";
 import { useNotifications } from "./hooks/useNotifications";
 import ScrollToTop from "./components/my-components/ScrollToTop";
 import { AnimatePresence } from "framer-motion";
@@ -52,9 +53,19 @@ import PreferencesSync from "./components/PreferencesSync";
 
 // The admin console is its own chunk: customers never download it.
 const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
+// "Log in as" landing page (admin console -> a user's account in a new tab).
+const ImpersonatePage = lazy(() => import("./pages/ImpersonatePage"));
 
 function AnimatedRoutes() {
   const location = useLocation();
+
+  if (location.pathname === "/impersonate") {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-ground" />}>
+        <ImpersonatePage />
+      </Suspense>
+    );
+  }
 
   // Admin has its own nested routes; keying it by pathname (as below) would
   // remount the whole console on every section change.
@@ -127,6 +138,7 @@ function App() {
   return (
     <>
       <AppEntryTracker />
+      <ImpersonationBanner />
       <NotificationHandler />
       <HelmetProvider>
         <MapProvider>

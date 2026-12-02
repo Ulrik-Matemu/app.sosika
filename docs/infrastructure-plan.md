@@ -755,3 +755,28 @@ Reconciled `main`'s rider rules with what the rider app on `feature/rider-dispat
 
 ### Deploy
 Rules, then Worker, then frontend. **Rollback:** previous rules and Worker; riders stay as they were.
+
+## C5 · `admin/c5-impersonation`: log in as a user (not deployed)
+
+Built on C4 (stacked C1 → C5). The riskiest piece of the admin series, so it's deliberately narrow.
+
+### What you can do (Admin → Accounts → a customer, vendor or rider → **Log in as**)
+Click it, optionally say why, confirm, and a **new tab** opens signed in as that user (their customer app, vendor dashboard, or rider app once it's on `main`). A red bar at the top shows who you are, how long is left, and an **Exit** button; the session ends itself after 60 minutes. Your own admin session is untouched.
+
+### How it works
+- `POST /admin/users/impersonate {uid, reason?}` mints a **2-minute Firebase custom token** (RS256, signed with the service-account key already used for Firestore, so no new IAM role) whose only extra claim is `imp` (your uid) plus your email. It never carries `admin`. You can't do it to yourself or another admin, or to a **blocked** account, and it's limited to 20 per admin per hour. Each start is audited with your reason.
+- The token goes in the URL **fragment** (never sent to a server) and is wiped from the address bar and history on arrival.
+- **Session isolation:** in a log-in-as tab both Firebase Auth instances keep their session in that tab's `sessionStorage` (`src/firebase.ts`, `src/lib/impersonation.ts`), so the browser's shared storage, and your admin login, aren't touched.
+- The Worker treats an `imp` token as that user with **no admin power** and rejects it after 60 minutes from sign-in, however many times it refreshes. Every Worker request made in the session is written to the Audit log under **your** name ("impersonated request", with who you were acting as), and an order the "vendor" accepts has `actor.via = <your uid>` in `order_events`.
+- **Blocked while logged in as someone:** registering the browser for that user's push notifications (client guard and Firestore rules), writing rider location/presence (rules), `/verifyVendorSubscription`, and analytics events. Everything else works as that user, including real SMS to customers when a vendor action sends one.
+
+### Known limits
+- Direct Firestore writes from the user's app (e.g. a vendor editing their menu) go straight to Firestore, not through the Worker, so they aren't in the Audit log; only the session start and Worker calls are. The banner says the actions are real.
+- There is no MFA on admin sign-in yet. This feature makes that more important: anyone who takes over an admin account can act as any user. Recommended next (C7): TOTP MFA for admins.
+- The vendor dashboard requires a verified email; accounts created from the console are verified, old self-signups are verified only if they confirmed their email.
+
+### Tests and checks
+Worker: 176 pass (new: token signing verified with a public key, claim handling, one-hour cap, route guards, blocked routes, audit trail, order-event actor). Rules: 77 pass (3 new rules tests fail on the old rules). Checked end to end in a browser against the emulators: vendor and customer log-in-as, banner, Exit, admin session unaffected, accept-order recorded with `via`, audit rows. To run it locally see "Running the admin console locally against the emulators" under C4; the Auth emulator mints and accepts unsigned tokens on loopback only.
+
+### Deploy
+Rules, then Worker, then frontend. Nothing to configure. **Rollback:** previous Worker (the button then just fails) and rules. Sessions already open end within the hour.

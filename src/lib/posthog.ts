@@ -1,4 +1,5 @@
 import posthog from 'posthog-js'
+import { isImpersonating } from './impersonation'
 
 let initialized = false
 
@@ -27,6 +28,8 @@ export function initPostHog() {
     debug: import.meta.env.DEV,
     before_send: (event) => {
       if (!event) return null
+      // An admin logged in as a customer isn't customer traffic.
+      if (isImpersonating()) return null
       const path = typeof window !== 'undefined' ? window.location.pathname : ''
       return EXCLUDED_PATHS.test(path) ? null : event
     },
