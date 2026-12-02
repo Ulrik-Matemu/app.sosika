@@ -5,6 +5,7 @@ import { unauthenticated, permissionDenied } from "./errors";
 import { audit } from "./audit";
 import { dbFor } from "./db";
 import { touchPresence } from "./presence";
+import { atLeast, minRoleFor, type AdminRole } from "./roles";
 
 /** Worker routes an admin can't use through someone else's account (they'd act on the real person's money or subscription). */
 export const IMPERSONATION_BLOCKED = new Set(["/verifyVendorSubscription"]);
@@ -45,6 +46,27 @@ export async function requireAuth(c: Ctx, next: Next): Promise<Response | void> 
 export async function requireAdmin(c: Ctx, next: Next): Promise<Response | void> {
   const user = c.get("user");
   if (!user) throw unauthenticated();
+  if (user.mfaMissing) throw unauthenticated("Two-step verification is required for this account. Sign in again and enter your authenticator code.");
   if (!user.admin) throw permissionDenied();
   await next();
+}
+
+const roleError = (role: AdminRole | undefined, needs: AdminRole) =>
+  permissionDenied(needs === "owner" ? `Your access level (${role ?? "none"}) can't do this. Only an owner can.` : `Your access level (${role ?? "none"}) can't do this. It needs ${needs} access or higher.`);
+
+/** Must run after requireAdmin. Checks the route's minimum role (lib/roles.ts: anything unlisted is owner-only). */
+export async function enforceRole(c: Ctx, next: Next): Promise<Response | void> {
+  const needs = minRoleFor(new URL(c.req.url).pathname);
+  const role = c.get("user")?.role;
+  if (!role || !atLeast(role, needs)) throw roleError(role, needs);
+  await next();
+}
+
+/** For admin-only routes outside /admin (wallet credit, broadcasts): owners only. */
+export async function requireOwner(c: Ctx, next: Next): Promise<Response | void> {
+  return requireAdmin(c, async () => {
+    const role = c.get("user")?.role;
+    if (role !== "owner") throw roleError(role, "owner");
+    await next();
+  });
 }

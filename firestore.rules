@@ -10,8 +10,26 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // Admins come in three roles (workers/src/lib/roles.ts): `adminRole` is
+    // owner, support or viewer; an admin with no adminRole claim is an owner.
+    // Every admin can READ (isAdmin); only an owner can WRITE from the browser
+    // (isOwner). Day-to-day support work goes through the audited Worker.
+    //
+    // Two-step verification is switched on per admin with the `mfa` claim
+    // (POST /admin/security/requireMfa). Once it is, a session that didn't use
+    // a second factor is not an admin here, so a stolen password alone can't
+    // read or change anything.
+    function mfaOk() {
+      return request.auth.token.get('mfa', false) != true
+        || request.auth.token.firebase.get('sign_in_second_factor', null) != null;
+    }
+
     function isAdmin() {
-      return isSignedIn() && request.auth.token.admin == true;
+      return isSignedIn() && request.auth.token.admin == true && mfaOk();
+    }
+
+    function isOwner() {
+      return isAdmin() && request.auth.token.get('adminRole', 'owner') == 'owner';
     }
 
     // An admin "logging in as" a user gets a session whose token carries `imp`
@@ -60,11 +78,11 @@ service cloud.firestore {
     match /vendors/{vendorId} {
       allow read: if true;
 
-      allow create: if isAdmin() || vendorSelfCreateAllowed(vendorId);
+      allow create: if isOwner() || vendorSelfCreateAllowed(vendorId);
 
-      allow update: if isAdmin() || (isSelf(vendorId) && vendorSelfUpdateAllowed());
+      allow update: if isOwner() || (isSelf(vendorId) && vendorSelfUpdateAllowed());
 
-      allow delete: if isAdmin();
+      allow delete: if isOwner();
     }
 
     // -----------------------------
@@ -76,10 +94,10 @@ service cloud.firestore {
     match /menuItems/{itemId} {
       allow read: if true;
 
-      allow create: if isAdmin()
+      allow create: if isOwner()
         || (isSignedIn() && request.resource.data.vendor_id == request.auth.uid);
 
-      allow update: if isAdmin()
+      allow update: if isOwner()
         || (
           isSignedIn()
           && resource.data.vendor_id == request.auth.uid
@@ -87,7 +105,7 @@ service cloud.firestore {
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['is_featured', 'featured_rank'])
         );
 
-      allow delete: if isAdmin() || (isSignedIn() && resource.data.vendor_id == request.auth.uid);
+      allow delete: if isOwner() || (isSignedIn() && resource.data.vendor_id == request.auth.uid);
     }
 
     // -----------------------------
@@ -107,7 +125,7 @@ service cloud.firestore {
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5;
 
-      allow update, delete: if isAdmin();
+      allow update, delete: if isOwner();
     }
 
     // -----------------------------
@@ -218,7 +236,7 @@ service cloud.firestore {
 
       allow create: if orderCreateIsValid(orderId);
 
-      allow update: if isAdmin()
+      allow update: if isOwner()
         || (
           isSignedIn()
           && request.auth.uid in resource.data.get('vendor_ids', [])
@@ -325,7 +343,7 @@ service cloud.firestore {
     match /freeDeliveryPass/{phone} {
       allow get: if true;
       allow list: if isAdmin();
-      allow write: if isAdmin();
+      allow write: if isOwner();
     }
 
     // -----------------------------
@@ -338,7 +356,7 @@ service cloud.firestore {
       allow read: if isSelf(uid) || isAdmin();
       allow create, update: if isSelf(uid)
         && request.resource.data.uid == uid;
-      allow delete: if isSelf(uid) || isAdmin();
+      allow delete: if isSelf(uid) || isOwner();
     }
 
     // -----------------------------
@@ -392,8 +410,8 @@ service cloud.firestore {
         && request.resource.data.imageUrl is string
         && request.resource.data.imageUrl.matches('^https://res[.]cloudinary[.]com/.*');
 
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow update: if isOwner();
+      allow delete: if isOwner();
     }
 
     // -----------------------------
@@ -414,12 +432,12 @@ service cloud.firestore {
     // admin-only.
     match /system_settings/{settingId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if isOwner();
     }
 
     match /systemFlags/{flagId} {
       allow read: if isAdmin();
-      allow write: if isAdmin();
+      allow write: if isOwner();
     }
 
     // -----------------------------
@@ -427,7 +445,7 @@ service cloud.firestore {
     // -----------------------------
     match /promotions/{promoId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if isOwner();
     }
 
     // -----------------------------
@@ -452,13 +470,13 @@ service cloud.firestore {
         && request.resource.data.views == 0
         && request.resource.data.saves == 0;
 
-      allow update: if isAdmin()
+      allow update: if isOwner()
         || (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
           && request.resource.data.views > resource.data.views
         );
 
-      allow delete: if isAdmin();
+      allow delete: if isOwner();
     }
 
     match /recipeGenerationLogs/{logId} {
@@ -490,7 +508,7 @@ service cloud.firestore {
       allow update: if notImpersonating()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(fcmTokenKeys())
         && fcmTokenDocIsValid(tokenId);
-      allow delete: if isAdmin();
+      allow delete: if isOwner();
     }
 
     function fcmTokenKeys() {
@@ -514,8 +532,8 @@ service cloud.firestore {
     match /supportTickets/{ticketId} {
       allow read: if (isSignedIn() && resource.data.vendorId == request.auth.uid) || isAdmin();
       allow create: if isSignedIn() && request.resource.data.vendorId == request.auth.uid;
-      allow update: if (isSignedIn() && resource.data.vendorId == request.auth.uid) || isAdmin();
-      allow delete: if isAdmin();
+      allow update: if (isSignedIn() && resource.data.vendorId == request.auth.uid) || isOwner();
+      allow delete: if isOwner();
     }
 
     // -----------------------------
@@ -663,7 +681,7 @@ service cloud.firestore {
               && request.resource.data.availabilityState in ['online', 'offline']
             )
           )
-        ) || isAdmin();
+        ) || isOwner();
 
       allow delete: if false;
     }
@@ -678,7 +696,7 @@ service cloud.firestore {
         && documentsCreateKeysAreValid()
         && request.resource.data.uid == uid;
 
-      allow update: if (isSelf(uid) && documentsUpdateKeysAreValid()) || isAdmin();
+      allow update: if (isSelf(uid) && documentsUpdateKeysAreValid()) || isOwner();
 
       allow delete: if false;
     }
@@ -699,7 +717,7 @@ service cloud.firestore {
             request.resource.data.isOnline == false
             || canToggleAvailability(uid)
           )
-        ) || isAdmin();
+        ) || isOwner();
 
       allow delete: if false;
     }
@@ -721,7 +739,7 @@ service cloud.firestore {
         && request.resource.data.actor.type == 'rider'
         && request.resource.data.actor.uid == uid;
 
-      allow update, delete: if isAdmin();
+      allow update, delete: if isOwner();
     }
 
     // -----------------------------
@@ -734,7 +752,7 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.platform == 'web';
 
-      allow delete: if isAdmin();
+      allow delete: if isOwner();
     }
 
     // -----------------------------
@@ -742,7 +760,7 @@ service cloud.firestore {
     // -----------------------------
     match /rider_notifications/{notificationId} {
       allow read: if (isSignedIn() && resource.data.uid == request.auth.uid) || isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isOwner();
     }
 
     // -----------------------------

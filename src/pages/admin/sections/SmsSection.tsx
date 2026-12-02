@@ -8,6 +8,8 @@ import { dayLabel, median, useRecentDays, type SmsBucket } from "../../../compon
 import { adminSmsBalance } from "../../../services/workerApi";
 import { useAdminStatus } from "../lib/useStatus";
 import { useHealthDoc } from "../lib/useHealthDoc";
+import { useAdminSession } from "../../../components/my-components/adminSession";
+import { can } from "../../../lib/adminRole";
 import { MessagesTab } from "./sms/MessagesTab";
 import { RoutingTab } from "./sms/RoutingTab";
 import { TimingTab } from "./sms/TimingTab";
@@ -274,6 +276,8 @@ function SaveBar({ ctl }: { ctl: SmsControl }) {
 
 export default function SmsSection() {
   const ctl = useSmsControl();
+  const { role } = useAdminSession();
+  const readOnly = !can(role, "settingsWrite");
   const [view, setView] = useState<View>("delivery");
   const [selected, setSelected] = useState("placed.ops");
   const edit = (id: string) => {
@@ -311,25 +315,26 @@ export default function SmsSection() {
         </Panel>
       )}
       {view !== "delivery" && !ctl.error && !ctl.state && <p className="text-sm text-content-muted">Loading…</p>}
+      {readOnly && view !== "delivery" && <p className="mb-4 rounded-lg border border-edge-2 bg-surface-1 px-3 py-2 text-xs text-content-muted">Your access level ({role}) can look at these settings but not change them. Ask an owner.</p>}
       {ctl.state && ctl.draft && view === "routing" && (
-        <>
+        <fieldset disabled={readOnly} className="contents">
           <PageHeader title="SMS routing" description="Who is texted for each thing that happens to an order." />
           <RoutingTab ctl={ctl} onEdit={edit} />
-        </>
+        </fieldset>
       )}
       {ctl.state && ctl.draft && view === "messages" && (
-        <>
+        <fieldset disabled={readOnly} className="contents">
           <PageHeader title="SMS messages" description="The wording of every SMS. Variables like {{code}} are filled in from the order." />
           <MessagesTab ctl={ctl} selected={selected} onSelect={setSelected} />
-        </>
+        </fieldset>
       )}
       {ctl.state && ctl.draft && view === "timing" && (
-        <>
+        <fieldset disabled={readOnly} className="contents">
           <PageHeader title="Timing & safety" description="Reminder timing, hourly limits, and emergency switches." />
           <TimingTab ctl={ctl} />
-        </>
+        </fieldset>
       )}
-      <SaveBar ctl={ctl} />
+      {!readOnly && <SaveBar ctl={ctl} />}
     </>
   );
 }

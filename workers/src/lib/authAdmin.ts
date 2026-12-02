@@ -27,6 +27,8 @@ export interface AuthUser {
   lastSignInAt: string | null;
   lastActiveAt: string | null;
   admin: boolean;
+  /** The account's custom claims, as stored. */
+  claims: Record<string, unknown>;
 }
 
 export const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -100,6 +102,7 @@ export function toAuthUser(u: Record<string, unknown>): AuthUser {
     lastSignInAt: iso(u.lastLoginAt),
     lastActiveAt: u.lastRefreshAt ? String(u.lastRefreshAt) : null,
     admin: claims.admin === true,
+    claims,
   };
 }
 
@@ -161,6 +164,8 @@ export interface UserPatch {
   password?: string;
   displayName?: string;
   emailVerified?: boolean;
+  /** Replaces ALL custom claims with this JSON string: merge into the existing ones first. */
+  customAttributes?: string;
 }
 
 export async function updateUser(env: Env, uid: string, p: UserPatch): Promise<void> {

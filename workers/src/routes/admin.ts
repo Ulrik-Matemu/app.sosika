@@ -14,6 +14,7 @@
  *   POST /admin/sms/{config,save,preview,test}  SMS control plane (routes/adminSms.ts)
  *   POST /admin/accounts/{create,update,resetCredential}  account management (routes/adminAccounts.ts)
  *   POST /admin/accounts/activity, /admin/activity/{lastSeen,overview}  activity monitoring (routes/adminActivity.ts)
+ *   POST /admin/security/requireMfa  make two-step verification mandatory for your own account (routes/adminSecurity.ts)
  *   POST /admin/riders/{documents,review}  rider review (routes/adminRiders.ts)
  *   POST /admin/vendors/update {vendorId, approved?, open?}  approve/suspend or open/close a vendor (audited)
  *   POST /admin/users/lookup {uid}         a Firebase Auth account (providers, sign-ins, disabled)
@@ -22,7 +23,7 @@
  */
 import { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
-import { requireAdmin, requireAuth } from "../lib/adminGuard";
+import { enforceRole, requireAdmin, requireAuth } from "../lib/adminGuard";
 import { dbFor } from "../lib/db";
 import { invalidArgument } from "../lib/errors";
 import { addDays, eatDay, type DayMetrics } from "../lib/metrics";
@@ -41,15 +42,17 @@ import { registerSmsAdminRoutes } from "./adminSms";
 import { registerAccountRoutes } from "./adminAccounts";
 import { registerRiderAdminRoutes } from "./adminRiders";
 import { registerActivityRoutes } from "./adminActivity";
+import { registerSecurityRoutes } from "./adminSecurity";
 import { lookupUser, manageableUser, revokeUserSessions, setUserDisabled, UID_RE } from "../lib/authAdmin";
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-adminRoutes.use("/admin/*", requireAuth, requireAdmin);
+adminRoutes.use("/admin/*", requireAuth, requireAdmin, enforceRole);
 registerSmsAdminRoutes(adminRoutes);
 registerAccountRoutes(adminRoutes);
 registerRiderAdminRoutes(adminRoutes);
 registerActivityRoutes(adminRoutes);
+registerSecurityRoutes(adminRoutes);
 
 const body = async (c: { req: { json<T>(): Promise<T> } }) => (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
 

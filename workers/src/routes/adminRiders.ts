@@ -19,7 +19,8 @@ import type { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { dbFor } from "../lib/db";
 import { audit } from "../lib/audit";
-import { failedPrecondition, invalidArgument, notFound } from "../lib/errors";
+import { failedPrecondition, invalidArgument, notFound, permissionDenied } from "../lib/errors";
+import { atLeast } from "../lib/roles";
 import { manageableUser, UID_RE } from "../lib/authAdmin";
 import { sendToTokens, type PushNotification } from "../lib/fcm";
 import { sendSystemSms } from "../lib/orderSms";
@@ -139,6 +140,7 @@ export function registerRiderAdminRoutes(app: App): void {
     const uid = typeof b.uid === "string" && UID_RE.test(b.uid) ? b.uid : null;
     if (!uid) throw invalidArgument("A valid uid is required.");
     const reveal = b.reveal === true;
+    if (reveal && !atLeast(c.get("user")?.role ?? "viewer", "support")) throw permissionDenied("Your access level (viewer) can't reveal ID numbers.");
     const db = dbFor(c.env);
     const [rider, docs, events] = await Promise.all([db.getDoc(`riders/${uid}`), db.getDoc(`rider_documents/${uid}`), db.listCollection(`rider_review_logs/${uid}/events`)]);
     if (!rider) throw notFound("Rider not found.");

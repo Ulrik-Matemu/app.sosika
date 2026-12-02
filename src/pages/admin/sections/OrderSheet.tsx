@@ -2,6 +2,8 @@ import { useState } from "react";
 import { MessageSquare, Phone } from "lucide-react";
 import { Badge, Button, DetailList, Field, Select, Sheet, ADMIN_MOVES, DECLINE_REASONS, dateTime, orderCode, statusMeta, tzs, useConfirm, notify } from "../../../components/admin/ui";
 import type { AdminOrder } from "../../../components/admin/data/orders";
+import { useAdminSession } from "../../../components/my-components/adminSession";
+import { can } from "../../../lib/adminRole";
 import { adminTransitionOrder, type AdminOrderTarget } from "../../../services/workerApi";
 import { whatsappUrl } from "../lib/contact";
 
@@ -22,13 +24,15 @@ const MOVE_LABEL: Record<string, string> = {
 
 export function OrderSheet({ order, onClose }: { order: AdminOrder | null; onClose: () => void }) {
   const confirm = useConfirm();
+  const { role } = useAdminSession();
   const [busy, setBusy] = useState<string | null>(null);
   const [prep, setPrep] = useState(20);
   const [reason, setReason] = useState("other");
   if (!order) return <Sheet open={false} onOpenChange={() => onClose()} title="" children={null} />;
 
   const meta = statusMeta(order.status);
-  const moves = ADMIN_MOVES[order.status] || [];
+  // Viewers can look at an order but not move it (the Worker refuses too).
+  const moves = can(role, "orders") ? ADMIN_MOVES[order.status] || [] : [];
 
   const move = async (to: string) => {
     const destructive = to === "cancelled" || to === "declined";

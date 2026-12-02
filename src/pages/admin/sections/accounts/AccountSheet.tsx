@@ -12,6 +12,8 @@ import {
   adminUpdateAccount,
   type AdminAuthUser,
 } from "../../../../services/workerApi";
+import { useAdminSession } from "../../../../components/my-components/adminSession";
+import { can } from "../../../../lib/adminRole";
 import { SecretBox } from "./Secret";
 import { ActivityTab } from "./ActivityTab";
 import { impersonationUrl } from "../../../../lib/impersonation";
@@ -43,6 +45,8 @@ function fieldsFor(row: AccountRow): { key: string; label: string; value: string
 
 function DetailsTab({ row, onSaved }: { row: AccountRow; onSaved: () => void }) {
   const confirm = useConfirm();
+  const { role } = useAdminSession();
+  const readOnly = !can(role, "accountsWrite");
   const fields = fieldsFor(row);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, f.value])));
   const [saving, setSaving] = useState(false);
@@ -72,15 +76,18 @@ function DetailsTab({ row, onSaved }: { row: AccountRow; onSaved: () => void }) 
   };
 
   return (
-    <div className="space-y-4">
+    <fieldset disabled={readOnly} className="space-y-4">
+      {readOnly && <p className="rounded-lg border border-edge-2 bg-surface-1 px-3 py-2 text-xs text-content-muted">Your access level ({role}) can look but not edit. Ask an owner to change these details.</p>}
       {fields.map((f) => (
         <Field key={f.key} label={f.label} hint={f.hint} htmlFor={`acct-${f.key}`}>
           <Input id={`acct-${f.key}`} type={f.type} value={values[f.key]} onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))} />
         </Field>
       ))}
-      <Button variant="primary" onClick={save} loading={saving} disabled={!dirty}>
-        Save changes
-      </Button>
+      {!readOnly && (
+        <Button variant="primary" onClick={save} loading={saving} disabled={!dirty}>
+          Save changes
+        </Button>
+      )}
       <p className="text-xs text-content-muted">
         {row.type === "vendor" && (
           <>
@@ -94,12 +101,15 @@ function DetailsTab({ row, onSaved }: { row: AccountRow; onSaved: () => void }) 
         )}
         Every change is recorded in the Audit log.
       </p>
-    </div>
+    </fieldset>
   );
 }
 
 function SecurityTab({ row }: { row: AccountRow }) {
   const confirm = useConfirm();
+  const { role } = useAdminSession();
+  const canBlock = can(role, "block");
+  const canWrite = can(role, "accountsWrite");
   const [auth, setAuth] = useState<AdminAuthUser | null | undefined>(undefined); // undefined = loading, null = no sign-in
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -189,7 +199,7 @@ function SecurityTab({ row }: { row: AccountRow }) {
       {auth === null ? (
         <div className="space-y-3">
           <p className="text-sm text-content-secondary">This {row.type} has no sign-in yet.</p>
-          {row.type === "vendor" ? (
+          {row.type === "vendor" && canWrite ? (
             <>
               <Field label="Login email" htmlFor="acct-login-email">
                 <Input id="acct-login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -202,7 +212,7 @@ function SecurityTab({ row }: { row: AccountRow }) {
               </Button>
             </>
           ) : (
-            <p className="text-xs text-content-muted">Customers and riders get their sign-in when they sign up or when you create the account from the Accounts page.</p>
+            <p className="text-xs text-content-muted">{row.type === "vendor" ? "An owner can create this vendor's login." : "Customers and riders get their sign-in when they sign up or when you create the account from the Accounts page."}</p>
           )}
         </div>
       ) : (
@@ -220,7 +230,7 @@ function SecurityTab({ row }: { row: AccountRow }) {
             <p className="text-xs text-content-muted">This is an admin account. Admins are managed outside the console.</p>
           ) : (
             <>
-              {row.type !== "customer" && (
+              {row.type !== "customer" && canWrite && (
                 <section className="space-y-2">
                   <h4 className="flex items-center gap-1.5 text-sm font-medium text-content">
                     <KeyRound className="h-3.5 w-3.5" /> {kind === "pin" ? "Reset PIN" : "Reset password"}
@@ -232,6 +242,7 @@ function SecurityTab({ row }: { row: AccountRow }) {
                 </section>
               )}
               {row.type === "customer" && <p className="text-xs text-content-muted">Customers sign in with Google or an SMS code, so there's no password to reset.</p>}
+              {canBlock ? (
               <div className="flex flex-wrap gap-2 border-t border-edge-2 pt-4">
                 <Button size="sm" onClick={revoke} loading={busy === "revoke"} disabled={Boolean(busy)}>
                   <LogOut className="h-3.5 w-3.5" /> Sign out everywhere
@@ -246,6 +257,9 @@ function SecurityTab({ row }: { row: AccountRow }) {
                   </Button>
                 )}
               </div>
+              ) : (
+                <p className="border-t border-edge-2 pt-4 text-xs text-content-muted">Your access level ({role}) can look but not block or sign out accounts.</p>
+              )}
             </>
           )}
         </>
@@ -320,6 +334,7 @@ function LoginAsTab({ row }: { row: AccountRow }) {
 }
 
 export function AccountSheet({ row, onClose, onSaved }: { row: AccountRow; onClose: () => void; onSaved: () => void }) {
+  const { role } = useAdminSession();
   const [tab, setTab] = useState<"details" | "security" | "activity" | "login">("details");
   return (
     <Sheet
@@ -333,7 +348,7 @@ export function AccountSheet({ row, onClose, onSaved }: { row: AccountRow; onClo
       }
       description={`${row.type} · uid ${row.uid}`}
     >
-      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ key: "details", label: "Details" }, { key: "security", label: "Sign-in & security" }, { key: "activity", label: "Activity" }, { key: "login", label: "Log in as" }]} />
+      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ key: "details", label: "Details" }, { key: "security", label: "Sign-in & security" }, { key: "activity", label: "Activity" }, ...(can(role, "accountsWrite") ? [{ key: "login" as const, label: "Log in as" }] : [])]} />
       {tab === "details" ? <DetailsTab key={fieldsFor(row).map((f) => f.value).join("|")} row={row} onSaved={onSaved} /> : tab === "security" ? <SecurityTab row={row} /> : tab === "activity" ? <ActivityTab row={row} /> : <LoginAsTab row={row} />}
     </Sheet>
   );

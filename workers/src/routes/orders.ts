@@ -31,6 +31,7 @@ orderRoutes.post("/transitionOrder", requireAuth, async (c) => {
   if (!body.to || !DASHBOARD_TARGETS.includes(body.to as OrderStatus)) throw invalidArgument("Unsupported target status.");
 
   const user = c.get("user")!;
+  if (user.admin && user.role === "viewer") throw permissionDenied("Your access level (viewer) can't change orders.");
   const actor: Actor = user.admin ? { kind: "admin", uid: user.uid } : { kind: "vendor", uid: user.uid, ...(user.imp ? { via: user.imp } : {}) };
 
   const db = dbFor(c.env);
@@ -57,6 +58,7 @@ orderRoutes.post("/notifyOrderStatus", requireAuth, async (c) => {
   if (!order) return c.json({ success: true, notified: false, reason: "Order not found." });
 
   const user = c.get("user")!;
+  if (user.admin && user.role === "viewer") throw permissionDenied("Your access level (viewer) can't send notifications.");
   const isOwningVendor = Array.isArray(order.vendor_ids) && (order.vendor_ids as unknown[]).includes(user.uid);
   if (!user.admin && !isOwningVendor) {
     throw permissionDenied("You are not authorized to notify about this order.");

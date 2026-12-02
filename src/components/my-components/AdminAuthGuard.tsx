@@ -3,6 +3,8 @@ import { onIdTokenChanged, signOut, type User } from "firebase/auth";
 import { auth } from "../../firebase";
 import { Loader2 } from "lucide-react";
 import AdminLogin from "./AdminLogin";
+import { AdminSessionContext, type AdminSession } from "./adminSession";
+import { roleFromClaims } from "../../lib/adminRole";
 
 interface AdminAuthGuardProps {
   children: (props: { logout: () => Promise<void> }) => React.ReactNode;
@@ -18,7 +20,16 @@ interface AdminAuthGuardProps {
 export default function AdminAuthGuard({ children }: AdminAuthGuardProps) {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [session, setSession] = useState<Omit<AdminSession, "refresh"> | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const read = async (u: User, force = false) => {
+    const t = await u.getIdTokenResult(force);
+    const claims = t.claims as Record<string, unknown>;
+    const secondFactor = typeof (claims.firebase as { sign_in_second_factor?: unknown } | undefined)?.sign_in_second_factor === "string";
+    if (claims.admin !== true) return null;
+    return { role: roleFromClaims(claims), mfaEnforced: claims.mfa === true, secondFactor } as Omit<AdminSession, "refresh">;
+  };
 
   useEffect(() => {
     // onIdTokenChanged (not onAuthStateChanged) so a claim added after sign-in
@@ -27,19 +38,33 @@ export default function AdminAuthGuard({ children }: AdminAuthGuardProps) {
       setUser(currentUser);
       if (currentUser) {
         try {
-          const tokenResult = await currentUser.getIdTokenResult();
-          setIsAdmin(tokenResult.claims.admin === true);
+          const s = await read(currentUser);
+          if (s && s.mfaEnforced && !s.secondFactor) {
+            // Two-step verification is mandatory for this account and this session skipped it: no console.
+            setNotice("Two-step verification is required for this account. Sign in again and enter your authenticator code.");
+            setSession(null);
+            await signOut(auth);
+            return;
+          }
+          setSession(s);
+          if (s) setNotice(null);
         } catch {
-          setIsAdmin(false);
+          setSession(null);
         }
       } else {
-        setIsAdmin(false);
+        setSession(null);
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
   }, []);
+
+  const refresh = async () => {
+    if (!auth.currentUser) return;
+    const fresh = await read(auth.currentUser, true);
+    if (fresh) setSession(fresh);
+  };
 
   const logout = async () => {
     await signOut(auth);
@@ -54,9 +79,9 @@ export default function AdminAuthGuard({ children }: AdminAuthGuardProps) {
     );
   }
 
-  if (!user || !isAdmin) {
-    return <AdminLogin />;
+  if (!user || !session) {
+    return <AdminLogin notice={notice} />;
   }
 
-  return <>{children({ logout })}</>;
+  return <AdminSessionContext.Provider value={{ ...session, refresh }}>{children({ logout })}</AdminSessionContext.Provider>;
 }

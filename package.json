@@ -40,6 +40,7 @@
     "lucide-react": "^0.476.0",
     "mapbox-gl": "^3.12.0",
     "posthog-js": "^1.364.7",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-helmet-async": "^2.0.5",
@@ -58,6 +59,7 @@
   "devDependencies": {
     "@eslint/js": "^9.21.0",
     "@types/node": "^22.16.5",
+    "@types/qrcode": "^1.5.5",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@types/react-leaflet": "^3.0.0",

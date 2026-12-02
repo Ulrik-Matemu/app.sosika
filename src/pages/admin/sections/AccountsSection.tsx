@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 import { Badge, Button, DataTable, EmptyState, Input, PageHeader, Panel, Tabs, dateTime, toDate, type Column } from "../../../components/admin/ui";
 import type { AccountType } from "../../../services/workerApi";
+import { useAdminSession } from "../../../components/my-components/adminSession";
+import { can } from "../../../lib/adminRole";
 import { AccountSheet } from "./accounts/AccountSheet";
 import { CreateAccountSheet } from "./accounts/CreateAccountSheet";
 import { matches, useAccounts, type AccountRow } from "./accounts/useAccounts";
@@ -12,6 +14,7 @@ import { useLastSeen } from "./accounts/useLastSeen";
 const LABEL: Record<AccountType, string> = { customer: "Customers", vendor: "Vendors", rider: "Riders" };
 
 export default function AccountsSection() {
+  const { role } = useAdminSession();
   const { rows, loading, reload, vendorsWithoutLogin } = useAccounts();
   const [type, setType] = useState<AccountType>(() => {
     const t = new URLSearchParams(window.location.search).get("type");
@@ -43,9 +46,11 @@ export default function AccountsSection() {
         title="Accounts"
         description="Every customer, vendor and rider in one place: edit their details, reset sign-ins, block them, or create an account for someone."
         actions={
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus className="h-3.5 w-3.5" /> Create account
-          </Button>
+          can(role, "accountsWrite") ? (
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Plus className="h-3.5 w-3.5" /> Create account
+            </Button>
+          ) : undefined
         }
       />
       <div className="mb-3 flex flex-wrap items-center gap-3">

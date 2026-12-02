@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { firestoreServiceAccount } from "../lib/env";
 import { FirestoreClient } from "../lib/firestoreRest";
-import { requireAuth, requireAdmin } from "../lib/adminGuard";
+import { requireAuth, requireOwner } from "../lib/adminGuard";
 import {
   callGeminiWithFallback,
   clearGeminiQuotaFlag,
@@ -308,7 +308,7 @@ JSON Schema required:
 
 export const recipeRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-recipeRoutes.post("/triggerDailyRecipeGeneration", requireAuth, requireAdmin, async (c) => {
+recipeRoutes.post("/triggerDailyRecipeGeneration", requireAuth, requireOwner, async (c) => {
   const body = await c.req.json<{ resetQuota?: boolean }>().catch(() => ({}) as { resetQuota?: boolean });
 
   if (body.resetQuota) {

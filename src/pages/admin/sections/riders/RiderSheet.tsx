@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { Ban, Check, Eye, MessageSquareWarning, RotateCcw, X } from "lucide-react";
 import { Badge, Button, DetailList, Sheet, Textarea, dateTime, notify, timeAgo, useConfirm, type Tone } from "../../../../components/admin/ui";
 import { adminReviewRider, adminRiderDocuments, type RiderDocuments, type RiderReviewAction, type RiderReviewEvent } from "../../../../services/workerApi";
+import { useAdminSession } from "../../../../components/my-components/adminSession";
+import { can } from "../../../../lib/adminRole";
 import { Lightbox } from "./Lightbox";
 import { STATUS, type RiderRow } from "./status";
 
@@ -30,6 +32,7 @@ function actionsFor(r: RiderRow): { action: RiderReviewAction; label: string; ic
 
 export function RiderSheet({ rider, onClose, onChanged }: { rider: RiderRow; onClose: () => void; onChanged: () => void }) {
   const confirm = useConfirm();
+  const { role } = useAdminSession();
   const [data, setData] = useState<{ documents: RiderDocuments | null; history: RiderReviewEvent[]; reviewNotes: string | null; suspensionReason: string | null } | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -71,7 +74,7 @@ export function RiderSheet({ rider, onClose, onChanged }: { rider: RiderRow; onC
     }
   };
 
-  const available = actionsFor(rider);
+  const available = can(role, "riders") ? actionsFor(rider) : [];
   const needsNote = available.some((a) => a.note);
 
   return (
@@ -99,7 +102,7 @@ export function RiderSheet({ rider, onClose, onChanged }: { rider: RiderRow; onC
               value: docs?.nidaNumber ? (
                 <span className="inline-flex items-center gap-2">
                   <span className="font-mono">{docs.nidaNumber}</span>
-                  {nidaHidden && (
+                  {nidaHidden && can(role, "reveal") && (
                     <button type="button" onClick={() => load(true)} className="inline-flex items-center gap-1 text-xs text-accent-ink hover:underline" title="Showing it is recorded in the audit log">
                       <Eye className="h-3.5 w-3.5" /> Show
                     </button>
@@ -141,6 +144,7 @@ export function RiderSheet({ rider, onClose, onChanged }: { rider: RiderRow; onC
           <p className="text-sm text-content-muted">This rider is still signing up ({rider.onboardingStep || "—"}, {rider.profileCompletionPercent ?? 0}%). You can review them once they submit.</p>
         ) : null}
 
+        {available.length > 0 && (
         <section className="space-y-2.5 border-t border-edge-2 pt-4">
           <h4 className="text-xs font-medium text-content-muted">Decision</h4>
           {needsNote && (
@@ -157,6 +161,7 @@ export function RiderSheet({ rider, onClose, onChanged }: { rider: RiderRow; onC
             Approving, rejecting and asking for changes text the rider (edit the wording in <Link to="/admin/sms" className="text-accent-ink hover:underline">SMS → Messages</Link>). Every decision is in the Audit log.
           </p>
         </section>
+        )}
 
         <section>
           <h4 className="mb-2 text-xs font-medium text-content-muted">History</h4>

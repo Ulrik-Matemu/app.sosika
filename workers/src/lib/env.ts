@@ -42,5 +42,5 @@ export function playServiceAccount(env: Env): ServiceAccount {
 
 export interface Variables {
   /** `imp` is the admin's uid when an admin is logged in as this user (lib/customToken.ts). */
-  user?: { uid: string; admin: boolean; email?: string; imp?: string; impEmail?: string };
+  user?: { uid: string; admin: boolean; email?: string; imp?: string; impEmail?: string; role?: import("./roles").AdminRole; mfaMissing?: boolean; secondFactor?: boolean };
 }

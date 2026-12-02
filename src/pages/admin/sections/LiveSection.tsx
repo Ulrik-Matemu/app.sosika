@@ -6,6 +6,8 @@ import { Badge, Button, EmptyState, PageHeader, Panel, PanelHeader, StatTile, or
 import { useActiveOrders, useOrdersInRange, type AdminOrder } from "../../../components/admin/data/orders";
 import { useOrderFlowSettings } from "../../../components/admin/data/settings";
 import { rangeFor } from "../../../components/admin/ui/DateRange";
+import { useAdminSession } from "../../../components/my-components/adminSession";
+import { can } from "../../../lib/adminRole";
 import { adminResendVendorSms } from "../../../services/workerApi";
 import { OrderSheet } from "./OrderSheet";
 import { attentionReason, minsSince } from "../lib/attention";
@@ -31,6 +33,7 @@ function OrderCard({ o, now, timeouts, onOpen }: { o: AdminOrder; now: number; t
   const deadline = toDate(o.vendorDeadlineAt)?.getTime() ?? (toDate(o.timestamp)?.getTime() ?? now) + timeouts.expireMin * 60000;
   const left = Math.ceil((deadline - now) / 60000);
 
+  const { role } = useAdminSession();
   const resend = async () => {
     setSending(true);
     try {
@@ -74,7 +77,7 @@ function OrderCard({ o, now, timeouts, onOpen }: { o: AdminOrder; now: number; t
             <Button size="sm" onClick={() => void openVendorLink(o)} title="Open the vendor's link page to accept or decline for them">
               <ExternalLink className="h-3.5 w-3.5" /> Act for vendor
             </Button>
-            <Button size="sm" loading={sending} onClick={resend}>
+            <Button size="sm" loading={sending} onClick={resend} disabled={!can(role, "orders")} title={can(role, "orders") ? undefined : "Needs support access"}>
               <MessageSquareText className="h-3.5 w-3.5" /> Re-send SMS
             </Button>
           </>

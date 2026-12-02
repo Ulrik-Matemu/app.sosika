@@ -5,14 +5,17 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
-import { LogOut, Menu, Monitor, Moon, Search, Sun, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { LogOut, Menu, Monitor, Moon, Search, ShieldAlert, Sun, X } from "lucide-react";
 import AdminAuthGuard from "../../components/my-components/AdminAuthGuard";
 import { AdminFeedback, EmptyState, Skeleton } from "../../components/admin/ui";
 import { cn } from "../../lib/utils";
 import { useTheme, type ThemeMode } from "../../context/ThemeContext";
 import { auth } from "../../firebase";
 import posthog from "../../lib/posthog";
-import { ADMIN_NAV, ALL_SECTIONS } from "./nav";
+import { navFor, sectionsFor } from "./nav";
+import { useAdminSession } from "../../components/my-components/adminSession";
+import { ROLE_LABEL } from "../../lib/adminRole";
 
 function Wordmark() {
   return (
@@ -50,9 +53,10 @@ function ThemeSwitch() {
 }
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const { role } = useAdminSession();
   return (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-      {ADMIN_NAV.map((group, gi) => (
+      {navFor(role).map((group, gi) => (
         <div key={gi}>
           {group.label && <p className="mb-1.5 px-2 text-[11px] font-medium uppercase tracking-wide text-content-faint">{group.label}</p>}
           <ul className="space-y-0.5">
@@ -83,12 +87,13 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
 function SidebarFooter({ logout }: { logout: () => Promise<void> }) {
   const email = auth.currentUser?.email || "";
+  const { role } = useAdminSession();
   return (
     <div className="space-y-3 border-t border-edge-2 p-3">
       <ThemeSwitch />
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs text-content-muted" title={email}>
-          {email}
+        <span className="min-w-0 truncate text-xs text-content-muted" title={email}>
+          {email} · {ROLE_LABEL[role]}
         </span>
         <button type="button" onClick={() => void logout()} className="rounded-md p-1.5 text-content-muted hover:bg-surface-2 hover:text-content" title="Sign out">
           <LogOut className="h-4 w-4" />
@@ -104,9 +109,10 @@ function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
 
+  const { role } = useAdminSession();
   const results = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const sections = ALL_SECTIONS.filter((s) => !term || `${s.label} ${s.keywords || ""}`.toLowerCase().includes(term)).map((s) => ({
+    const sections = sectionsFor(role).filter((s) => !term || `${s.label} ${s.keywords || ""}`.toLowerCase().includes(term)).map((s) => ({
       key: `s:${s.path}`,
       label: s.label,
       hint: "Section",
@@ -117,7 +123,7 @@ function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
       ? [{ key: "orders", label: `Search orders for “${q.trim()}”`, hint: "Orders", icon: Search, go: () => navigate(`/admin/orders?q=${encodeURIComponent(q.trim())}`) }]
       : [];
     return [...sections, ...orderSearch];
-  }, [q, navigate]);
+  }, [q, navigate, role]);
 
   useEffect(() => {
     setActive(0);
@@ -201,6 +207,8 @@ function Shell({ logout }: { logout: () => Promise<void> }) {
   const [mobileNav, setMobileNav] = useState(false);
   const [search, setSearch] = useState(false);
   const location = useLocation();
+  const { role, mfaEnforced } = useAdminSession();
+  const sections = useMemo(() => sectionsFor(role), [role]);
 
   // No session replay of the console (its events are also dropped in lib/posthog.ts).
   useEffect(() => {
@@ -220,8 +228,8 @@ function Shell({ logout }: { logout: () => Promise<void> }) {
   }, []);
 
   useEffect(() => {
-    document.title = `${ALL_SECTIONS.find((s) => (s.path ? location.pathname.startsWith(`/admin/${s.path}`) : location.pathname.replace(/\/$/, "") === "/admin"))?.label || "Admin"} · Sosika Admin`;
-  }, [location.pathname]);
+    document.title = `${sections.find((s) => (s.path ? location.pathname.startsWith(`/admin/${s.path}`) : location.pathname.replace(/\/$/, "") === "/admin"))?.label || "Admin"} · Sosika Admin`;
+  }, [location.pathname, sections]);
 
   return (
     <div className="min-h-screen bg-ground font-sans text-content antialiased">
@@ -274,13 +282,22 @@ function Shell({ logout }: { logout: () => Promise<void> }) {
       </Dialog.Root>
 
       <main className="lg:pl-60">
+        {!mfaEnforced && location.pathname !== "/admin/security" && (
+          <div className="flex items-center gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-xs text-amber-ink">
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              This console can see customer phone numbers and act on orders and money. Protect it with two-step verification.{" "}
+              <Link to="/admin/security" className="font-medium underline">Set it up</Link>
+            </span>
+          </div>
+        )}
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Suspense fallback={<SectionFallback />}>
             <Routes>
-              {ALL_SECTIONS.map((s) => (
+              {sections.map((s) => (
                 <Route key={s.path} path={s.path || undefined} index={!s.path} element={<s.component />} />
               ))}
-              <Route path="*" element={<EmptyState title="There's no page here" description="Pick a section from the menu." />} />
+              <Route path="*" element={<EmptyState title="There's no page here" description="Pick a section from the menu. Some sections need a higher access level." />} />
             </Routes>
           </Suspense>
         </div>

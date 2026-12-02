@@ -807,3 +807,36 @@ No single signal covers everyone, so it blends: Firebase Auth's last token refre
 
 ### Deploy
 Rules (for `user_presence`), then Worker, then frontend. **Rollback:** previous Worker and rules; presence docs are harmless.
+
+## C7 (first part) · `admin/c7-levers`: admin roles and two-step verification (not deployed)
+
+Built on C6 (stacked C1 → C7). The rest of C7 (kill switch, ordering hours, audited pricing/promotion writes) is still to come.
+
+### Roles
+Three access levels, set with the `adminRole` claim by an owner outside the console (`node scripts/set-admin-claim.mjs helper@sosika.app --role=support`). **An admin with no role is an owner**, so nobody who is an admin today loses access.
+
+| | Viewer | Support | Owner |
+|---|---|---|---|
+| Look at everything (orders, accounts, activity, audit) | ✓ | ✓ | ✓ |
+| Move an order, re-send a vendor SMS, review riders, block / sign out an account, reveal a rider's NIDA number | | ✓ | ✓ |
+| Edit or create accounts, reset sign-ins, **log in as**, SMS settings, order settings, vendor approval, pricing, promotions, menu, wallets, broadcasts | | | ✓ |
+
+Enforced in three places: the **Worker** (every `/admin/*` route has a minimum role; a route not listed is owner-only, so a new route is locked until someone decides: `workers/src/lib/roles.ts`), **`firestore.rules`** (every admin can read; only an owner can write from the browser), and the **console** (menu sections and buttons a role can't use are hidden or read-only; `src/lib/adminRole.ts`). A role claim with an unknown value counts as viewer.
+
+### Two-step verification (authenticator app)
+- **Admin → System → Security:** your role, and a setup flow: scan a QR code (or type the key) into an authenticator app, confirm with a code, and you're signed out so you can sign in with it. Then **Make it mandatory for my account** (only works from a session that used the code, so you can't lock yourself out untested).
+- Once mandatory (the `mfa` claim), a session that skipped the code is **not an admin** on the Worker **or in Firestore**: a stolen password alone opens nothing. Sign-in asks for the code after the password.
+- **Turning it off is a script, not a button** (`--mfa=off`), so a stolen session can't do it. Until it's on, every admin sees a banner on every page.
+- Rollout is per admin and reversible, so it can't strand anyone: enrol, check you can sign in with the code, then make it mandatory.
+
+### Before you can use it (one-time, Firebase console)
+Authentication → **Settings → upgrade to Identity Platform**, then **Sign-in method → Multi-factor authentication → enable**, and allow **authenticator apps (TOTP)**. Until then the setup button shows a message saying exactly this.
+
+### Tests and checks
+Worker: 206 pass (roles, claims, guards, MFA route, owner-only routes outside `/admin`). Rules: 83 pass (roles, support/viewer writes refused, second-factor required once switched on, ordinary users unaffected). Checked live against the emulators: signed in as support (trimmed menu, read-only details, no "Log in as", banner, Security page) and called the running Worker as viewer, support and owner (the matrix above held for every route tried).
+**Not verified:** the authenticator enrolment and the code prompt at sign-in. The Auth emulator doesn't support authenticator apps (it answers "Missing phoneEnrollmentInfo"), so this needs a check against the real `sosika-dev` project once TOTP is enabled there.
+
+### Deploy
+1. Frontend + Worker + rules together are fine: nobody is affected until an admin switches things on (no role = owner, no `mfa` claim = no second-factor check). Deploy rules **after** the Worker so the new claims are understood everywhere.
+2. Enable TOTP in Firebase (above), set your own account up, make it mandatory, then give teammates roles.
+**Rollback:** previous Worker/rules/frontend. Admins who turned MFA on keep the claim; remove it with `--mfa=off` if you roll back the sign-in screen. New client dependency: `qrcode` (both lockfiles updated).

@@ -8,7 +8,7 @@ import type { Env, Variables } from "../lib/env";
 import { firestoreServiceAccount } from "../lib/env";
 import { FirestoreClient } from "../lib/firestoreRest";
 import { sendToTokens, sendToTopic, sendPushToPhone } from "../lib/fcm";
-import { requireAuth, requireAdmin } from "../lib/adminGuard";
+import { requireAuth, requireOwner } from "../lib/adminGuard";
 import { invalidArgument, internal } from "../lib/errors";
 
 interface SendNotificationBody {
@@ -22,7 +22,7 @@ interface SendNotificationBody {
 
 export const sendNotificationRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-sendNotificationRoutes.post("/sendNotification", requireAuth, requireAdmin, async (c) => {
+sendNotificationRoutes.post("/sendNotification", requireAuth, requireOwner, async (c) => {
   const body = await c.req.json<SendNotificationBody>();
   const { title, body: messageBody, icon, url, targetType, targetValue } = body;
 

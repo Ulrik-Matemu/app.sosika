@@ -3,6 +3,7 @@
  * quick search. Add a section here and it appears everywhere.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { atLeast, type AdminRole } from "../../lib/adminRole";
 import {
   BookOpen,
   Camera,
@@ -26,6 +27,7 @@ import {
   ScrollText,
   Contact,
   Radar,
+  ShieldCheck,
   Settings,
   UserRound,
   Bike,
@@ -40,6 +42,8 @@ export interface AdminSection {
   /** Shown in quick search to help find it. */
   keywords?: string;
   component: LazyExoticComponent<ComponentType>;
+  /** Lowest role that sees this section (default: everyone). The Worker and firestore.rules enforce the same. */
+  minRole?: AdminRole;
 }
 
 export interface AdminGroup {
@@ -65,7 +69,7 @@ export const ADMIN_NAV: AdminGroup[] = [
     sections: [
       { path: "sms", label: "SMS", icon: MessageSquareText, keywords: "sendafrica delivery credits balance", component: lazy(() => import("./sections/SmsSection")) },
       { path: "links", label: "Vendor links", icon: Link2, keywords: "open accept link funnel", component: lazy(() => import("./sections/LinksSection")) },
-      { path: "push", label: "Push notifications", icon: Bell, keywords: "fcm notification broadcast", component: lazy(() => import("./sections/PushSection")) },
+      { path: "push", label: "Push notifications", icon: Bell, keywords: "fcm notification broadcast", component: lazy(() => import("./sections/PushSection")), minRole: "owner" },
     ],
   },
   {
@@ -81,19 +85,19 @@ export const ADMIN_NAV: AdminGroup[] = [
   {
     label: "Catalog",
     sections: [
-      { path: "menu", label: "Menu items", icon: UtensilsCrossed, keywords: "food price item", component: lazy(() => import("./sections/MenuSection")) },
-      { path: "featured", label: "Featured", icon: Flame, keywords: "carousel picks", component: lazy(() => import("./sections/FeaturedSection")) },
-      { path: "promotions", label: "Promotions", icon: Megaphone, keywords: "banner promo", component: lazy(() => import("./sections/PromotionsSection")) },
-      { path: "recipes", label: "Recipes", icon: BookOpen, keywords: "recipe review ai", component: lazy(() => import("./sections/RecipesSection")) },
-      { path: "photos", label: "Photo rewards", icon: Camera, keywords: "food photo moderation", component: lazy(() => import("./sections/PhotosSection")) },
+      { path: "menu", label: "Menu items", icon: UtensilsCrossed, keywords: "food price item", component: lazy(() => import("./sections/MenuSection")), minRole: "owner" },
+      { path: "featured", label: "Featured", icon: Flame, keywords: "carousel picks", component: lazy(() => import("./sections/FeaturedSection")), minRole: "owner" },
+      { path: "promotions", label: "Promotions", icon: Megaphone, keywords: "banner promo", component: lazy(() => import("./sections/PromotionsSection")), minRole: "owner" },
+      { path: "recipes", label: "Recipes", icon: BookOpen, keywords: "recipe review ai", component: lazy(() => import("./sections/RecipesSection")), minRole: "owner" },
+      { path: "photos", label: "Photo rewards", icon: Camera, keywords: "food photo moderation", component: lazy(() => import("./sections/PhotosSection")), minRole: "owner" },
     ],
   },
   {
     label: "Money",
     sections: [
-      { path: "wallets", label: "Wallets", icon: Wallet, keywords: "sosika cash credit refund", component: lazy(() => import("./sections/WalletsSection")) },
-      { path: "free-delivery", label: "Free delivery", icon: Gift, keywords: "pass", component: lazy(() => import("./sections/FreeDeliverySection")) },
-      { path: "pricing", label: "Pricing", icon: DollarSign, keywords: "fees tariff delivery fee", component: lazy(() => import("./sections/PricingSection")) },
+      { path: "wallets", label: "Wallets", icon: Wallet, keywords: "sosika cash credit refund", component: lazy(() => import("./sections/WalletsSection")), minRole: "owner" },
+      { path: "free-delivery", label: "Free delivery", icon: Gift, keywords: "pass", component: lazy(() => import("./sections/FreeDeliverySection")), minRole: "owner" },
+      { path: "pricing", label: "Pricing", icon: DollarSign, keywords: "fees tariff delivery fee", component: lazy(() => import("./sections/PricingSection")), minRole: "owner" },
     ],
   },
   {
@@ -108,9 +112,18 @@ export const ADMIN_NAV: AdminGroup[] = [
     sections: [
       { path: "health", label: "Health", icon: HeartPulse, keywords: "cron errors heartbeat rebuild audit", component: lazy(() => import("./sections/HealthSection")) },
       { path: "audit", label: "Audit log", icon: ScrollText, keywords: "who changed history admin actions", component: lazy(() => import("./sections/AuditSection")) },
-      { path: "settings", label: "Settings", icon: Settings, keywords: "vendor links timeouts alerts", component: lazy(() => import("./sections/SettingsSection")) },
+      { path: "security", label: "Security", icon: ShieldCheck, keywords: "two-step mfa 2fa authenticator role access owner support viewer", component: lazy(() => import("./sections/SecuritySection")) },
+      { path: "settings", label: "Settings", icon: Settings, keywords: "vendor links timeouts alerts", component: lazy(() => import("./sections/SettingsSection")), minRole: "owner" },
     ],
   },
 ];
 
 export const ALL_SECTIONS = ADMIN_NAV.flatMap((g) => g.sections);
+
+const visible = (s: AdminSection, role: AdminRole) => !s.minRole || atLeast(role, s.minRole);
+
+/** The nav a role actually gets (groups left empty are dropped). */
+export const navFor = (role: AdminRole): AdminGroup[] =>
+  ADMIN_NAV.map((g) => ({ ...g, sections: g.sections.filter((s) => visible(s, role)) })).filter((g) => g.sections.length > 0);
+
+export const sectionsFor = (role: AdminRole) => ALL_SECTIONS.filter((s) => visible(s, role));

@@ -584,3 +584,56 @@ describe("log in as: an impersonated session can't take over push or location (a
     await assertFails(getDoc(doc(imp("vendorUid"), "admin_audit/x"))); // and never admin
   });
 });
+
+describe("admin roles and two-step verification (admin/c7-levers)", () => {
+  const owner = () => as("o1", { admin: true, adminRole: "owner" });
+  const support = () => as("s1", { admin: true, adminRole: "support" });
+  const viewer = () => as("w1", { admin: true, adminRole: "viewer" });
+  const legacy = () => as("l1", { admin: true }); // an admin from before roles existed
+  const bogus = () => as("b1", { admin: true, adminRole: "god" });
+  const mfaOn = (second) => as("m1", { admin: true, mfa: true, ...(second ? { firebase: { sign_in_provider: "password", sign_in_second_factor: "totp" } } : {}) });
+
+  beforeEach(async () => {
+    await seed({ "system_settings/global": { delivery: { pricePerKm: 1200 } }, "users/c1": { uid: "c1" }, "menuItems/mi1": { name: "Pilau", vendor_id: "v1", price: 5000 } });
+  });
+
+  it("every role can read what an admin reads", async () => {
+    for (const who of [owner(), support(), viewer(), legacy()]) {
+      await assertSucceeds(getDoc(doc(who, "users/c1")));
+      await assertSucceeds(getDoc(doc(who, "admin_audit/x")));
+    }
+  });
+
+  it("only an owner can write from the browser", async () => {
+    await assertSucceeds(updateDoc(doc(owner(), "system_settings/global"), { "delivery.pricePerKm": 1300 }));
+    await assertSucceeds(updateDoc(doc(legacy(), "system_settings/global"), { "delivery.pricePerKm": 1400 })); // no role = owner
+    for (const who of [support(), viewer(), bogus()]) {
+      await assertFails(updateDoc(doc(who, "system_settings/global"), { "delivery.pricePerKm": 1 }));
+      await assertFails(updateDoc(doc(who, "menuItems/mi1"), { price: 1 }));
+      await assertFails(setDoc(doc(who, "vendors/new1"), { name: "x" }));
+      await assertFails(updateDoc(doc(who, "riders/r1"), { verificationStatus: "approved" }));
+    }
+  });
+
+  it("an unknown role can still read but is never an owner", async () => {
+    await assertSucceeds(getDoc(doc(bogus(), "users/c1")));
+  });
+
+  it("once two-step verification is on, a session without the second factor is not an admin at all", async () => {
+    await assertFails(getDoc(doc(mfaOn(false), "users/c1")));
+    await assertFails(updateDoc(doc(mfaOn(false), "system_settings/global"), { "delivery.pricePerKm": 1 }));
+    await assertSucceeds(getDoc(doc(mfaOn(true), "users/c1")));
+    await assertSucceeds(updateDoc(doc(mfaOn(true), "system_settings/global"), { "delivery.pricePerKm": 1500 }));
+  });
+
+  it("an admin who hasn't switched it on is unaffected either way", async () => {
+    await assertSucceeds(getDoc(doc(as("p1", { admin: true }), "users/c1")));
+    await assertSucceeds(getDoc(doc(as("p2", { admin: true, firebase: { sign_in_second_factor: "totp" } }), "users/c1")));
+  });
+
+  it("ordinary users are unaffected: a customer still owns their profile, and can't use the claims", async () => {
+    await assertSucceeds(getDoc(doc(as("c1"), "users/c1")));
+    await assertFails(getDoc(doc(as("c2", { adminRole: "owner" }), "users/c1")));
+    await assertFails(updateDoc(doc(as("c2", { adminRole: "owner" }), "system_settings/global"), { "delivery.pricePerKm": 1 }));
+  });
+});

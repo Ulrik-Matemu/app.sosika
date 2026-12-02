@@ -10,7 +10,7 @@ import type { Env, Variables } from "../lib/env";
 import { firestoreServiceAccount } from "../lib/env";
 import { FirestoreClient } from "../lib/firestoreRest";
 import { normalizePhone } from "../lib/phone";
-import { requireAuth, requireAdmin } from "../lib/adminGuard";
+import { requireAuth, requireOwner } from "../lib/adminGuard";
 import { invalidArgument } from "../lib/errors";
 import { sendPushToPhone } from "../lib/fcm";
 
@@ -79,7 +79,7 @@ export const walletRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
  * POST /adminCreditWallet — admin-gated manual top-up/refund/adjustment.
  * No idempotency key: intentional, matches original one-off-action design.
  */
-walletRoutes.post("/adminCreditWallet", requireAuth, requireAdmin, async (c) => {
+walletRoutes.post("/adminCreditWallet", requireAuth, requireOwner, async (c) => {
   const body = await c.req.json<{ phone?: string; amount?: number; description?: string; type?: string }>();
   const phone = normalizePhone(body.phone || "");
   if (!phone) throw invalidArgument("A valid phone number is required.");
@@ -113,7 +113,7 @@ walletRoutes.post("/adminCreditWallet", requireAuth, requireAdmin, async (c) => 
  * from Firestore here, never trusted from the request body, so a forged or
  * stale request body can't change the payout.
  */
-walletRoutes.post("/notifyPhotoApproved", requireAuth, requireAdmin, async (c) => {
+walletRoutes.post("/notifyPhotoApproved", requireAuth, requireOwner, async (c) => {
   const body = await c.req.json<{ submissionId?: string }>();
   if (!body.submissionId) throw invalidArgument("submissionId is required.");
 

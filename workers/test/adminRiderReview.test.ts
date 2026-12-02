@@ -90,9 +90,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+let currentRole: "owner" | "support" | "viewer" = "owner";
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use("*", async (c, next) => {
-  c.set("user", { uid: "adminUid", admin: true, email: "boss@sosika.co.tz" });
+  c.set("user", { uid: "adminUid", admin: true, email: "boss@sosika.co.tz", role: currentRole });
   await next();
 });
 app.onError((err, c) => (err instanceof HttpError ? c.json({ error: err.code, message: err.message }, err.status as 400) : c.json({ error: "internal", message: String(err) }, 500)));
@@ -160,6 +161,17 @@ describe("POST /admin/riders/documents", () => {
     expect((shown.json.documents as Doc).nidaNumber).toBe("19900101123456789");
     expect(audits()[0]).toMatchObject({ action: "reveal_nida", target: "rider_documents/r1" });
     expect(JSON.stringify(audits())).not.toContain("19900101123456789");
+  });
+
+  it("a viewer can see the documents but not reveal the NIDA number; support can", async () => {
+    seedRider();
+    currentRole = "viewer";
+    expect((await call("/admin/riders/documents", { uid: "r1" })).status).toBe(200);
+    expect((await call("/admin/riders/documents", { uid: "r1", reveal: true })).status).toBe(403);
+    expect(audits()).toHaveLength(0);
+    currentRole = "support";
+    expect((await call("/admin/riders/documents", { uid: "r1", reveal: true })).status).toBe(200);
+    currentRole = "owner";
   });
 
   it("404s for an unknown rider and returns null documents for one who hasn't uploaded", async () => {

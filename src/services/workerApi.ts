@@ -289,6 +289,11 @@ export function adminResetCredential(type: AccountType, uid: string, secret: str
   return callWorker<{ success: boolean }>("/admin/accounts/resetCredential", { type, uid, secret }, { auth: true });
 }
 
+/** Makes two-step verification mandatory for the signed-in admin's own account (needs a session that used the second factor). */
+export function adminRequireMfa() {
+  return callWorker<{ success: boolean; alreadyOn: boolean }>("/admin/security/requireMfa", {}, { auth: true });
+}
+
 // ---- Activity (workers/src/routes/adminActivity.ts) ----
 
 export interface SeenInfo {

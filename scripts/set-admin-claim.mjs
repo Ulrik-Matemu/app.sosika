@@ -15,6 +15,14 @@
  *   GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json \
  *     node scripts/set-admin-claim.mjs admin@sosika.app --revoke
  *
+ *   # choose a role (owner | support | viewer). With no --role an admin is an
+ *   # owner, so existing admins keep full access. See workers/src/lib/roles.ts.
+ *   node scripts/set-admin-claim.mjs helper@sosika.app --role=support
+ *
+ *   # switch two-step verification OFF for an account (e.g. a lost phone). The
+ *   # console can't do this, on purpose: a stolen session must not be able to.
+ *   node scripts/set-admin-claim.mjs boss@sosika.app --mfa=off
+ *
  * The service account key can be downloaded from:
  *   Firebase Console -> Project Settings -> Service Accounts -> Generate new private key
  * Never commit that key file. Delete it from disk once you're done.
@@ -26,10 +34,17 @@
 
 import admin from "firebase-admin";
 
-const [, , email, flag] = process.argv;
+const [, , email, ...flags] = process.argv;
+const flag = flags.includes("--revoke") ? "--revoke" : undefined;
+const roleFlag = flags.find((f) => f.startsWith("--role="))?.slice(7);
+const mfaOff = flags.includes("--mfa=off");
+if (roleFlag !== undefined && !["owner", "support", "viewer"].includes(roleFlag)) {
+  console.error("--role must be owner, support or viewer");
+  process.exit(1);
+}
 
 if (!email) {
-  console.error("Usage: node scripts/set-admin-claim.mjs <email> [--revoke]");
+  console.error("Usage: node scripts/set-admin-claim.mjs <email> [--revoke] [--role=owner|support|viewer] [--mfa=off]");
   process.exit(1);
 }
 
@@ -52,12 +67,17 @@ try {
   const existingClaims = user.customClaims || {};
 
   if (revoke) {
-    const { admin: _dropped, ...rest } = existingClaims;
+    const { admin: _dropped, adminRole: _role, mfa: _mfa, ...rest } = existingClaims;
     await admin.auth().setCustomUserClaims(user.uid, rest);
     console.log(`Revoked admin claim from ${email} (uid: ${user.uid}).`);
+  } else if (mfaOff) {
+    const { mfa: _off, ...rest } = existingClaims;
+    await admin.auth().setCustomUserClaims(user.uid, rest);
+    console.log(`Two-step verification is no longer required for ${email} (uid: ${user.uid}). Their authenticator app stays enrolled.`);
   } else {
-    await admin.auth().setCustomUserClaims(user.uid, { ...existingClaims, admin: true });
-    console.log(`Granted admin claim to ${email} (uid: ${user.uid}).`);
+    const next = { ...existingClaims, admin: true, ...(roleFlag ? { adminRole: roleFlag } : {}) };
+    await admin.auth().setCustomUserClaims(user.uid, next);
+    console.log(`Granted admin claim to ${email} (uid: ${user.uid}) as ${next.adminRole ?? "owner"}.`);
   }
 
   console.log(

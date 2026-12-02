@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { Pencil, Phone, Search, UtensilsCrossed } from "lucide-react";
 import { db } from "../../../firebase";
+import { useAdminSession } from "../../../components/my-components/adminSession";
+import { can } from "../../../lib/adminRole";
 import { adminUpdateVendor } from "../../../services/workerApi";
 import { Badge, Button, DataTable, DetailList, Input, PageHeader, Panel, Sheet, Switch, Tabs, duration, int, orderCode, pct, statusMeta, tzs, dateTime, notify, useConfirm, type Column, DECLINE_REASONS } from "../../../components/admin/ui";
 import { median, mergeVendors, useRecentDays, type VendorDay } from "../../../components/admin/data/metrics";
@@ -21,6 +23,8 @@ const acceptRate = (s: VendorDay | null) => (s ? pct(s.accepted, s.accepted + s.
 function VendorSheet({ vendor, stats, onClose, onChanged }: { vendor: VendorLite; stats: VendorDay | null; onClose: () => void; onChanged: () => void }) {
   const confirm = useConfirm();
   const [orders, setOrders] = useState<AdminOrder[] | null>(null);
+  const { role } = useAdminSession();
+  const owner = can(role, "settingsWrite");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -68,19 +72,21 @@ function VendorSheet({ vendor, stats, onClose, onChanged }: { vendor: VendorLite
                 <UtensilsCrossed className="h-3.5 w-3.5" /> Menu
               </Button>
             </Link>
-            <Button size="sm" onClick={() => setEditing(true)}>
-              <Pencil className="h-3.5 w-3.5" /> Edit profile
-            </Button>
+            {owner && (
+              <Button size="sm" onClick={() => setEditing(true)}>
+                <Pencil className="h-3.5 w-3.5" /> Edit profile
+              </Button>
+            )}
           </>
         }
       >
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-edge-2 px-3 py-2.5 text-sm">
             <label className="flex items-center gap-2 text-content-secondary">
-              <Switch checked={vendor.approved} disabled={busy === "approved"} onChange={(v) => void setField("approved", v)} label="Approved" /> Approved
+              <Switch checked={vendor.approved} disabled={busy === "approved" || !owner} onChange={(v) => void setField("approved", v)} label="Approved" /> Approved
             </label>
             <label className="flex items-center gap-2 text-content-secondary">
-              <Switch checked={vendor.open} disabled={busy === "open"} onChange={(v) => void setField("open", v)} label="Open now" /> Open now
+              <Switch checked={vendor.open} disabled={busy === "open" || !owner} onChange={(v) => void setField("open", v)} label="Open now" /> Open now
             </label>
             {vendor.phone && (
               <a href={`tel:${vendor.phone}`} className="ml-auto">
@@ -213,6 +219,7 @@ function Directory() {
 }
 
 export default function VendorsSection() {
+  const { role } = useAdminSession();
   const [tab, setTab] = useState<"directory" | "add_vendor" | "add_item" | "bulk">("directory");
   const { vendors, reload } = useVendors();
   const legacyVendors = vendors.map((v) => ({ id: v.id, ...v.raw }) as unknown as Vendor);
@@ -227,9 +234,13 @@ export default function VendorsSection() {
             onChange={setTab}
             items={[
               { key: "directory", label: "Directory" },
-              { key: "add_vendor", label: "Add vendor" },
-              { key: "add_item", label: "Add item" },
-              { key: "bulk", label: "Bulk import" },
+              ...(can(role, "settingsWrite")
+                ? [
+                    { key: "add_vendor" as const, label: "Add vendor" },
+                    { key: "add_item" as const, label: "Add item" },
+                    { key: "bulk" as const, label: "Bulk import" },
+                  ]
+                : []),
             ]}
           />
         }
