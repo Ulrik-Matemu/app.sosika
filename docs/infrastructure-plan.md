@@ -700,3 +700,24 @@ Newly sendable, **off by default**: customer SMS on ready, on the way, delivered
 - Pausing doesn't queue: an order's accepted/expired SMS missed while paused isn't re-sent. It is logged on the order as "paused".
 - The original accepted/declined/expired SMS still follow the vendor-links launch switch in Settings.
 - Config changes reach every Worker within about 30 seconds.
+
+## C3 · `admin/c3-accounts`: account management (not deployed)
+
+Built on C2 (and C1).
+
+### What you can do (Admin → People → Accounts)
+- **One directory** of customers (latest 500 by activity), vendors and riders, with search by name, phone, email or id.
+- **Edit details** (Details tab), kept in step across the sign-in account and the profile: customer name, email, phone; vendor owner name, login email, phone; rider name and phone (a rider's phone is also their sign-in, so it moves too). Changing a customer's phone asks you to confirm, because their orders, Sosika Cash and free-delivery pass stay with the old number.
+- **Sign-in & security tab:** block or unblock, sign out everywhere, reset a vendor's password or a rider's 6-digit PIN (with a Generate button; the new secret is shown once with a copy button and is never written to the audit log). A vendor with no login yet gets a **Create login** form.
+- **Create account:** a customer (name + phone, signs in with an SMS code), a vendor login (for a vendor you've already added under Vendors; the login uses the vendor's id so nothing else needs migrating, with the email pre-verified because the dashboard requires it), or a rider (phone + PIN; they still submit documents and wait for review). **Admins can't be created or changed here.**
+
+### Worker
+`POST /admin/accounts/create`, `/update`, `/resetCredential` (routes/adminAccounts.ts), and `createUser` / `updateUser` / `manageableUser` in `lib/authAdmin.ts` (Identity Toolkit REST). Every route is admin-only, refuses your own account and other admins, audits before/after, and turns "email already used" and similar into plain messages. Worker tests: 149 pass (23 new, including the routes run against an in-memory Firestore and Auth).
+
+### Notes
+- The Worker's service account needs the **Firebase Authentication Admin** role (same as A4's block/sign-out).
+- Rider accounts follow the rider app on `feature/rider-dispatch` (`r<digits>@riders.sosika.app` + PIN). They'll only work in the app once that branch merges; the rules for rider signup on `main` are reconciled in C4.
+- Not done here (later milestones): approving riders and viewing their documents (C4), login-as (C5), activity (C6). Vendor profile and menu edits stay in Vendors.
+
+### Deploy
+Worker, then frontend (no rules or index changes in C3). **Rollback:** redeploy the previous Worker; created accounts remain valid.

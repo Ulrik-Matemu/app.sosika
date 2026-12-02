@@ -12,6 +12,7 @@
  *   POST /admin/settings {...}    order-flow switches and timings (validated, audited)
  *   POST /admin/resendVendorSms {orderId}  re-send the vendor's link SMS (pending orders)
  *   POST /admin/sms/{config,save,preview,test}  SMS control plane (routes/adminSms.ts)
+ *   POST /admin/accounts/{create,update,resetCredential}  account management (routes/adminAccounts.ts)
  *   POST /admin/vendors/update {vendorId, approved?, open?}  approve/suspend or open/close a vendor (audited)
  *   POST /admin/users/lookup {uid}         a Firebase Auth account (providers, sign-ins, disabled)
  *   POST /admin/users/setDisabled {uid, disabled}  block or unblock sign-in (audited)
@@ -33,14 +34,16 @@ import { vendorReminderSms } from "../lib/orderMessages";
 import { linkUrl } from "../lib/vendorLinks";
 import { loadSmsConfig, templateFor, vendorTarget } from "../lib/smsConfig";
 import { vendorInfo } from "./orderNotifications";
-import { failedPrecondition, notFound, permissionDenied } from "../lib/errors";
+import { failedPrecondition, notFound } from "../lib/errors";
 import { registerSmsAdminRoutes } from "./adminSms";
-import { lookupUser, revokeUserSessions, setUserDisabled, UID_RE } from "../lib/authAdmin";
+import { registerAccountRoutes } from "./adminAccounts";
+import { lookupUser, manageableUser, revokeUserSessions, setUserDisabled, UID_RE } from "../lib/authAdmin";
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 adminRoutes.use("/admin/*", requireAuth, requireAdmin);
 registerSmsAdminRoutes(adminRoutes);
+registerAccountRoutes(adminRoutes);
 
 const body = async (c: { req: { json<T>(): Promise<T> } }) => (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
 
@@ -212,13 +215,7 @@ adminRoutes.post("/admin/users/lookup", async (c) => {
 });
 
 /** Disabling or signing out yourself or another admin isn't done from the console. */
-async function guardTarget(c: { env: Env; get(k: "user"): Variables["user"] }, uid: string) {
-  if (uid === c.get("user")?.uid) throw permissionDenied("You can't do this to your own account.");
-  const target = await lookupUser(c.env, uid);
-  if (!target) throw notFound("No sign-in account with that uid.");
-  if (target.admin) throw permissionDenied("That account is an admin; change admins outside the console.");
-  return target;
-}
+const guardTarget = (c: { env: Env; get(k: "user"): Variables["user"] }, uid: string) => manageableUser(c.env, c.get("user")?.uid, uid);
 
 adminRoutes.post("/admin/users/setDisabled", async (c) => {
   const b = await body(c);

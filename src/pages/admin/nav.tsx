@@ -24,6 +24,7 @@ import {
   Users,
   HeartPulse,
   ScrollText,
+  Contact,
   Settings,
   UserRound,
   Bike,
@@ -69,6 +70,7 @@ export const ADMIN_NAV: AdminGroup[] = [
   {
     label: "People",
     sections: [
+      { path: "accounts", label: "Accounts", icon: Contact, keywords: "users create edit details reset password pin block customers vendors riders", component: lazy(() => import("./sections/AccountsSection")) },
       { path: "customers", label: "Customers", icon: UserRound, keywords: "users accounts block sign out", component: lazy(() => import("./sections/CustomersSection")) },
       { path: "vendors", label: "Vendors", icon: Store, keywords: "merchant restaurant approve scorecard", component: lazy(() => import("./sections/VendorsSection")) },
       { path: "riders", label: "Riders", icon: Bike, keywords: "rider kyc boda", component: lazy(() => import("./sections/RidersSection")) },

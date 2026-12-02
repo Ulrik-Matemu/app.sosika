@@ -263,6 +263,24 @@ export function adminSmsTest(id: string, to: string, template?: string) {
   return callWorker<{ success: boolean; reason?: string; error?: string | null; preview: string }>("/admin/sms/test", { id, to, template }, { auth: true });
 }
 
+// ---- Account management (workers/src/routes/adminAccounts.ts) ----
+
+export type AccountType = "customer" | "vendor" | "rider";
+export type CreateAccountInput =
+  | { type: "customer"; displayName: string; phone: string; email?: string }
+  | { type: "vendor"; vendorId: string; email: string; password: string; ownerName?: string; phone?: string }
+  | { type: "rider"; fullName: string; phone: string; pin: string };
+
+export function adminCreateAccount(input: CreateAccountInput) {
+  return callWorker<{ success: boolean; uid: string }>("/admin/accounts/create", input, { auth: true });
+}
+export function adminUpdateAccount(type: AccountType, uid: string, patch: Record<string, string>) {
+  return callWorker<{ success: boolean; before: Record<string, unknown>; after: Record<string, unknown> }>("/admin/accounts/update", { type, uid, patch }, { auth: true });
+}
+export function adminResetCredential(type: AccountType, uid: string, secret: string) {
+  return callWorker<{ success: boolean }>("/admin/accounts/resetCredential", { type, uid, secret }, { auth: true });
+}
+
 export function adminResendVendorSms(orderId: string) {
   return callWorker<{ success: boolean; sent?: number; reason?: string }>("/admin/resendVendorSms", { orderId }, { auth: true });
 }
