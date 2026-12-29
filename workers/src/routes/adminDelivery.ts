@@ -9,7 +9,7 @@
  * Viewers get counts. Support and owners also get the latest entries with
  * names and phone numbers, and each such look is audited.
  *
- * The screen that shows it, and editing towns from the console, come in phase 10.
+ * The console's Sign-ups section shows both. Editing towns there comes in phase 10.
  */
 import type { Context, Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
@@ -29,7 +29,8 @@ async function reply(c: Context<{ Bindings: Env; Variables: Variables }>, target
   const user = c.get("user");
   if (!user?.role || !atLeast(user.role, "support")) return c.json(counts);
   await audit(dbFor(c.env), user, "view_contacts", target, { rows: Math.min(rows.length, ROWS) });
-  return c.json({ ...counts, rows: rows.slice(0, ROWS) });
+  // `total` lets the console say when it is showing only the newest rows.
+  return c.json({ ...counts, total: rows.length, rows: rows.slice(0, ROWS) });
 }
 
 type App = Hono<{ Bindings: Env; Variables: Variables }>;

@@ -281,6 +281,7 @@ describe("admin lists", () => {
     interest();
     const items = (await get("/admin/delivery/interest-overview", role)).body;
     expect(items.rows.map((r: Doc) => r.phone)).toEqual(["255700000003", "255700000002", "255700000001", "255700000001"]);
+    expect(items.total).toBe(4);
     expect(JSON.stringify(items.rows)).not.toContain("lat");
     expect((await get("/admin/delivery/rider-interest-overview", role)).body.rows).toHaveLength(2);
     expect(under("admin_audit")).toHaveLength(2);

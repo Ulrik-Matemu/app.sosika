@@ -3,7 +3,7 @@
  * languages, against a local Worker and the Firestore emulator. Saves
  * screenshots to docs/service-change/screens/ and checks behaviour on the way.
  *
- *   firebase emulators:exec --only firestore --project demo-sosika-rules "npm run test:screens"
+ *   firebase emulators:exec --only firestore,auth --project demo-sosika-rules "npm run test:screens"
  *
  * Nothing real is used or reached: a fake Firebase project, fake people and
  * places, a stand-in for Google Maps and Turnstile's widget, and every request
@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { signups } from "./signups.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const OUT = join(ROOT, "docs/service-change/screens");
@@ -26,7 +27,8 @@ const APP = `http://localhost:${APP_PORT}`;
 const API = `http://localhost:${API_PORT}`;
 const PROJECT = "demo-sosika-rules";
 const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST;
-if (!EMULATOR) throw new Error("Run inside `firebase emulators:exec` (FIRESTORE_EMULATOR_HOST is not set).");
+const AUTH_EMULATOR = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+if (!EMULATOR || !AUTH_EMULATOR) throw new Error("Run inside `firebase emulators:exec --only firestore,auth`.");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -41,6 +43,8 @@ const OWNER = { Authorization: "Bearer owner", "Content-Type": "application/json
 const enc = (v) =>
   v === null
     ? { nullValue: null }
+    : v instanceof Date
+      ? { timestampValue: v.toISOString() }
     : typeof v === "string"
       ? { stringValue: v }
       : typeof v === "boolean"
@@ -749,7 +753,7 @@ try {
   await put("system_settings/delivery_towns", { towns: { arusha: town("Arusha", ARUSHA, 30, "open"), moshi: town("Moshi", { lat: -3.35, lng: 37.34 }, 10, "interest") } });
   await settings();
 
-  const worker = start("npx", ["wrangler", "dev", "--env", "dev", "--port", String(API_PORT), "--var", `FIRESTORE_EMULATOR_HOST:${EMULATOR}`, "--var", `FIREBASE_PROJECT_ID:${PROJECT}`, "--var", "TURNSTILE_SECRET:1x0000000000000000000000000000000AA", "--var", `ALLOWED_ORIGINS:${APP},http://localhost:${MAIN_PORT}`], { cwd: join(ROOT, "workers") });
+  const worker = start("npx", ["wrangler", "dev", "--env", "dev", "--port", String(API_PORT), "--var", `FIRESTORE_EMULATOR_HOST:${EMULATOR}`, "--var", `FIREBASE_AUTH_EMULATOR_HOST:${AUTH_EMULATOR}`, "--var", `FIREBASE_PROJECT_ID:${PROJECT}`, "--var", "TURNSTILE_SECRET:1x0000000000000000000000000000000AA", "--var", `ALLOWED_ORIGINS:${APP},http://localhost:${MAIN_PORT}`], { cwd: join(ROOT, "workers") });
   await up(`${API}/health`, worker);
   await up(APP, vite(ROOT, APP_PORT));
   if (process.env.MAIN_DIR) await up(`http://localhost:${MAIN_PORT}`, vite(process.env.MAIN_DIR, MAIN_PORT));
@@ -790,6 +794,7 @@ try {
   for (const lang of ["en", "sw"]) words[lang] = (await import(join(ROOT, `src/i18n/${lang}.ts`))).default;
   for (const lang of (process.env.LANGS ?? "sw,en").split(",")) await walk(lang, words[lang]);
   await extras(words.en, words.sw);
+  await signups({ newPage, check, put, wipe, sleep, failWith, list, API, PROJECT, OUT });
   check(problems.small.size === 0, "new screens: targets at least 44px and every field labelled", [...problems.small]);
   check(problems.overflow.length === 0, "new screens: nothing runs off the side at double text size", problems.overflow);
 } catch (e) {

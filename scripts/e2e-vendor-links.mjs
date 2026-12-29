@@ -39,7 +39,43 @@ const rid = () => "e2e" + Array.from({ length: 17 }, () => "ABCDEFGHJKLMNPQRSTUV
 async function main() {
   const settingsRef = db.doc("system_settings/global");
   const before = (await settingsRef.get()).data() || {};
+
+  // ---- a backlog like production's: orders left "pending" long ago, none of them
+  // marked for the sweep (only /orderPlaced on the new Worker marks an order).
+  const AGES_MIN = [16, 30, 60, 6 * 60, 24 * 60, 7 * 1440, 30 * 1440, 90 * 1440, 200 * 1440, 400 * 1440];
+  const backlog = [];
+  for (let i = 0; i < 120; i++) {
+    const id = rid();
+    backlog.push(id);
+    created.push(`orders/${id}`, `order_notifications/${id}`);
+    await db.doc(`orders/${id}`).set({
+      userId: "guest", phone: `25571${String(i).padStart(7, "0")}`, orderId: id, status: "pending", deliveryOption: "bodaboda",
+      vendor_ids: ["seed_test_kitchen"], vendor_name: "Sosika Test Kitchen", cart: [], totalAmount: 5000,
+      timestamp: admin.firestore.Timestamp.fromDate(new Date(Date.now() - (AGES_MIN[i % AGES_MIN.length] + i / 100) * 60000)),
+    });
+  }
+  const snapshot = async () => (await db.getAll(...backlog.map((id) => db.doc(`orders/${id}`)))).map((d) => JSON.stringify(d.data()));
+  const asSeeded = await snapshot();
+  const minute = () => fetch(`${W}/__scheduled?cron=${encodeURIComponent("* * * * *")}`);
+  const untouched = async (when) => {
+    await sleep(4000);
+    const now = await snapshot();
+    check(now.every((o, i) => o === asSeeded[i]), `${when}: all ${backlog.length} old pending orders are unchanged`);
+    const notified = (await db.getAll(...backlog.map((id) => db.doc(`order_notifications/${id}`)))).filter((d) => d.exists).length;
+    const texted = (await db.collection("sms_messages").get()).docs.filter((d) => backlog.includes(d.data().orderId)).length;
+    check(notified === 0 && texted === 0, `${when}: none of them is texted about (${notified} notices, ${texted} SMS)`);
+  };
+  await settingsRef.set({ vendorLinks: { enabled: false } }, { merge: true });
+  await minute();
+  await untouched("links off");
+
   await settingsRef.set({ vendorLinks: { enabled: true } }, { merge: true });
+  await minute();
+  await untouched("links on");
+  for (const id of [backlog[0], backlog[9]]) {
+    const r = await (await fetch(`${W}/orderPlaced`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderId: id }) })).json();
+    check(r.sent === 0 && r.reason === "order-too-old", `/orderPlaced for an old order sends nothing (${r.reason})`);
+  }
 
   const vendorId = "seed_test_kitchen";
   const vendor = await db.doc(`vendors/${vendorId}`).get();
@@ -204,7 +240,9 @@ async function main() {
   check((nC2.sms || []).filter((e) => e.key === "cust_expired").length === 1, "second cron run: no duplicate expiry SMS");
   for (const id of [B, C, D]) (await db.collection("order_events").where("orderId", "==", id).get()).docs.forEach((d) => created.push(`order_events/${d.id}`));
 
+  await untouched("after the sweep has worked on new orders");
   const hb = (await db.doc("system_health/worker").get()).data() || {};
+  check(hb.sweepCounts?.checked <= 3, `the sweep reads only marked orders (${hb.sweepCounts?.checked} checked, ${backlog.length} old ones pending)`);
   check(!!hb.sweepAt && typeof hb.sweepCounts?.checked === "number", "cron wrote the health heartbeat");
 
   // ---- metrics rollup for today (emulator-only cron hook in workers/src/index.ts)

@@ -14,7 +14,7 @@ interface WorkerErrorBody {
   message?: string;
 }
 
-async function callWorker<T>(path: string, body: unknown, opts?: { auth?: boolean }): Promise<T> {
+export async function callWorker<T>(path: string, body: unknown, opts?: { auth?: boolean }): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
 
   if (opts?.auth) {
