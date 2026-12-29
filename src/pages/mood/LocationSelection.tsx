@@ -31,7 +31,8 @@ export default function LocationSelection() {
 
   const handleConfirmLocation = async (lat: number, lng: number, address: string) => {
     saveLocation({ address, lat, lng });
-    posthog.capture("location_selected", { address: address, lat: lat, lng: lng });
+    // No address or coordinates: src/lib/analyticsPrivacy.ts.
+    posthog.capture("location_selected");
 
     if (isOfferFlow) {
       await checkout();

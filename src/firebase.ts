@@ -2,7 +2,9 @@ import { initializeApp } from "firebase/app";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { getAuth, initializeAuth, browserSessionPersistence, GoogleAuthProvider, connectAuthEmulator } from "firebase/auth";
 import { impersonationBoot } from "./lib/impersonation";
-import { getAnalytics, logEvent } from "firebase/analytics";
+import { getAnalytics, logEvent as sendEvent, type Analytics } from "firebase/analytics";
+import { scrub } from "./lib/analyticsPrivacy";
+import { installGaPrivacy } from "./lib/gaPrivacy";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 
 const firebaseConfig = {
@@ -31,7 +33,11 @@ const app = initializeApp(firebaseConfig);
  */
 const customerApp = initializeApp(firebaseConfig, "customer");
 const messaging = getMessaging(app);
+// Before getAnalytics: see src/lib/gaPrivacy.ts.
+installGaPrivacy(firebaseConfig.measurementId);
 const analytics = getAnalytics(app);
+/** Every custom event goes through the privacy filter. Don't import logEvent from "firebase/analytics". */
+const logEvent = (a: Analytics, name: string, params?: Record<string, unknown>) => sendEvent(a, name, params && scrub(params));
 // In a "log in as" tab (src/lib/impersonation.ts) both instances keep their
 // session in this tab's sessionStorage, so signing in as a user can't replace
 // the admin's own session in the browser's shared storage.

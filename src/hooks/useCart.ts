@@ -384,7 +384,7 @@ export function useCart() {
     // Resume loading and continue checkout
     setLoading(true);
 
-    logEvent(analytics, 'reached_checkout', { userId, phone: formattedPhone });
+    logEvent(analytics, 'reached_checkout', { userId });
 
     // 2️⃣ Check if cart is empty
     if (cart.length === 0) {

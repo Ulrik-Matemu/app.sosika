@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import Swal from 'sweetalert2'
 import posthog from '../../lib/posthog'
+import { cleanPath, cleanUrl } from '../../lib/analyticsPrivacy'
 
 function cleanParam(value: string | null): string | undefined {
     return value && value.trim() ? value : undefined
@@ -20,8 +21,9 @@ export default function AppEntryTracker() {
 
         posthog.capture('app_opened', {
             entry_platform: 'web_app',
-            landing_path: url.pathname,
-            landing_url: url.href,
+            landing_path: cleanPath(url.pathname),
+            // Path and campaign tags only, never the full URL.
+            landing_url: cleanUrl(url.href),
             utm_source,
             utm_medium,
             utm_campaign,
