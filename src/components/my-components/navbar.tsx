@@ -18,7 +18,8 @@ const navItems: NavItem[] = [
   { name: "Cart", path: "/cart" },
 ];
 
-export default function Navbar() {
+/** `labels` translates the items by their English name; anything left out stays English. */
+export default function Navbar({ labels }: { labels?: Partial<Record<string, string>> } = {}) {
   const {
     cart,
     cartTotal,
@@ -70,7 +71,7 @@ export default function Navbar() {
                   triggerHapticFeedback();
                 }}
               >
-                {name}
+                {labels?.[name] ?? name}
                 {cartItemCount > 0 && (
                   <span className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full min-w-[15px] h-[15px] flex items-center justify-center px-1 text-[9px] font-bold border border-sosika-ground">
                     {cartItemCount}
@@ -92,7 +93,7 @@ export default function Navbar() {
               >
                 {({ isActive }) => (
                   <>
-                    {name}
+                    {labels?.[name] ?? name}
                     {isOrders && activeOrdersCount > 0 && (
                       <span className="absolute -top-2 -right-2.5 bg-sosika-cyan text-on-accent rounded-full min-w-[14px] h-[14px] flex items-center justify-center px-1 text-[8px] font-bold border border-sosika-ground">
                         {activeOrdersCount}

@@ -14,6 +14,8 @@ interface DropCardProps {
   countdown?: DropCountdown;
   onClick?: () => void;
   className?: string;
+  /** Translated countdown words; English when left out. */
+  words?: { liveNow: string; countdown: (days: number, hours: number) => string };
 }
 
 /** Amber-framed "drop" banner from the design canvas — used on Home, Search, and the drop screen itself. */
@@ -25,6 +27,7 @@ export default function DropCard({
   countdown,
   onClick,
   className,
+  words,
 }: DropCardProps) {
   const Wrapper = onClick ? "button" : "div";
   const isDrop = tone === "drop";
@@ -52,11 +55,11 @@ export default function DropCard({
       {countdown ? (
         countdown.isLive ? (
           <span className="font-mono text-xs font-bold text-amber-ink whitespace-nowrap">
-            Live now
+            {words?.liveNow ?? "Live now"}
           </span>
         ) : (
           <span className="font-mono text-[13px] font-bold text-amber-ink whitespace-nowrap">
-            {countdown.days}d {countdown.hours}h
+            {words ? words.countdown(countdown.days, countdown.hours) : `${countdown.days}d ${countdown.hours}h`}
           </span>
         )
       ) : (

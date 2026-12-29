@@ -5,7 +5,9 @@ import { useMood } from "../../hooks/useMood";
 import { useDropCountdown } from "../../hooks/useDropCountdown";
 import { useLocationStorage } from "../../hooks/useLocationStorage";
 import posthog from "./../../lib/posthog";
-import { Search, Settings as SettingsIcon } from "lucide-react";
+import { ArrowRight, Search, Settings as SettingsIcon } from "lucide-react";
+import { LangButton } from "../../components/delivery/ui";
+import { fill } from "../../lib/delivery/lang";
 import DropCard from "../../components/my-components/DropCard";
 import Navbar from "../../components/my-components/navbar";
 import { useConfig } from "../../lib/delivery/useConfig";
@@ -44,9 +46,18 @@ export default function MoodSelection() {
   const { locations } = useLocationStorage();
   const currentLocationLabel = locations[0]?.address?.split(",")[0]?.trim() || "Set location";
 
-  // Item delivery. Until the config is read, and whenever it can't be, nothing here changes.
+  // Item delivery. Until the config is read, when it can't be, and while it has
+  // nothing to offer, this page is exactly the food home, in English.
   const { config } = useConfig();
-  const { t } = useI18n(!!config?.riderForm);
+  const offering = !!config && (config.sendItemCard || config.riderForm);
+  const { t, toggle } = useI18n(offering);
+  const h = offering ? t?.home : undefined;
+  const mealName = (name: string) => h?.[name.toLowerCase() as "breakfast" | "lunch" | "dinner" | "drink" | "snack" | "nearby"] ?? name;
+  const greeting = () => {
+    if (!h) return `${getGreeting()}`;
+    const words = { "Good morning": h.morning, "Good afternoon": h.afternoon, "Good evening": h.evening, "Late night cravings?": h.lateNight };
+    return words[getGreeting() as keyof typeof words];
+  };
 
   const currentMealType = useMemo(() => getMealTypeByTime(), []);
 
@@ -104,13 +115,14 @@ export default function MoodSelection() {
             className="flex items-center gap-[7px] bg-surface-2 border border-edge-2 rounded-full px-3 py-[7px]"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-sosika-cyan" />
-            <span className="text-xs font-semibold text-content-secondary">{currentLocationLabel}</span>
-            <span className="text-[11px] text-content-muted">Change</span>
+            <span className="text-xs font-semibold text-content-secondary">{locations[0]?.address ? currentLocationLabel : (h?.setLocation ?? currentLocationLabel)}</span>
+            <span className="text-[11px] text-content-muted">{h ? t!.common.change : "Change"}</span>
           </button>
+          {h && <LangButton t={t!} onToggle={toggle} />}
           <button
             type="button"
             onClick={() => navigate("/settings")}
-            aria-label="Settings"
+            aria-label={h?.settings ?? "Settings"}
             className="w-9 h-9 flex-none flex items-center justify-center rounded-full bg-surface-2 border border-edge-2 text-content-tertiary"
           >
             <SettingsIcon className="w-[15px] h-[15px]" />
@@ -118,13 +130,24 @@ export default function MoodSelection() {
           </div>
         </motion.div>
 
+        {h && config?.sendItemCard && (
+          <Link to="/send" className="mb-7 flex items-center justify-between gap-3 rounded-[6px_22px_22px_22px] bg-content text-ground p-5">
+            <span>
+              <span className="block text-[1.4375rem] leading-tight font-extrabold tracking-tight">{h.sendTitle}</span>
+              <span className="block mt-1 text-[0.875rem] opacity-75">{h.sendKinds}</span>
+              <span className="block mt-3 text-[0.875rem] font-bold">{config.mode === "LIVE" ? h.sendLive : h.sendSoon}</span>
+            </span>
+            <ArrowRight className="w-5 h-5 flex-none" aria-hidden />
+          </Link>
+        )}
+
         {/* Greeting */}
         <motion.div variants={itemVariants} className="mb-6">
           <h2 className="text-[30px] font-bold text-content leading-[1.1] tracking-tight">
-            {getGreeting()}.
+            {h ? greeting() : `${getGreeting()}.`}
           </h2>
           <p className="text-content-muted text-base font-normal mt-1.5">
-            What are you in the mood for?
+            {h?.mood ?? "What are you in the mood for?"}
           </p>
         </motion.div>
 
@@ -159,10 +182,10 @@ export default function MoodSelection() {
                     isSelected ? "font-bold text-content" : "font-semibold text-content-tertiary"
                   }`}
                 >
-                  {mood.name}
+                  {mealName(mood.name)}
                   {isNow && (
                     <span className="block text-[11px] font-medium text-accent-ink mt-[3px]">
-                      Right now
+                      {h?.now ?? "Right now"}
                     </span>
                   )}
                 </span>
@@ -188,7 +211,7 @@ export default function MoodSelection() {
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-content-faint pointer-events-none" />
             <input
               type="text"
-              placeholder="Search biryani, pizza, coffee…"
+              placeholder={h?.search ?? "Search biryani, pizza, coffee…"}
               value={customMood}
               onChange={(e) => setCustomMood(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSelect(customMood || "any")}
@@ -204,15 +227,18 @@ export default function MoodSelection() {
             onClick={() => handleSelect(customMood || currentMealType.toLowerCase())}
             className="w-full bg-sosika-cyan text-on-accent rounded-2xl py-[17px] font-bold text-[15px] tracking-[-0.01em] active:opacity-90 transition-opacity"
           >
-            {customMood.trim() ? "Find food" : `See ${currentMealType.toLowerCase()} near you`}
+            {customMood.trim()
+              ? (h?.findFood ?? "Find food")
+              : (h?.[`see${currentMealType}` as "seeBreakfast" | "seeLunch" | "seeDinner"] ?? `See ${currentMealType.toLowerCase()} near you`)}
           </button>
         </motion.div>
 
         {/* Friday Biryani drop teaser */}
         <motion.div variants={itemVariants} className="mt-5">
           <DropCard
-            eyebrow="Drop · closes fri 11:00"
-            title="Friday Biryani pre-order"
+            eyebrow={h?.dropEyebrow ?? "Drop · closes fri 11:00"}
+            title={h?.dropTitle ?? "Friday Biryani pre-order"}
+            words={h && { liveNow: h.liveNow, countdown: (days, hours) => fill(h.countdown, { days, hours }) }}
             countdown={dropCountdown}
             onClick={() => navigate("/biryani")}
           />
@@ -222,9 +248,9 @@ export default function MoodSelection() {
         <motion.div variants={itemVariants} className="mt-3">
           <DropCard
             tone="neutral"
-            eyebrow="Recipes"
-            title="Cook it yourself tonight"
-            meta="Tanzanian recipes, updated daily"
+            eyebrow={h?.recipes ?? "Recipes"}
+            title={h?.cook ?? "Cook it yourself tonight"}
+            meta={h?.daily ?? "Tanzanian recipes, updated daily"}
             onClick={() => navigate("/recipes")}
           />
         </motion.div>
@@ -234,19 +260,19 @@ export default function MoodSelection() {
           variants={itemVariants}
           className="text-center text-content-faint text-xs mt-6 font-medium"
         >
-          Your next favorite meal is just a tap away.{" "}
-          <a className="underline font-semibold" href="/vendor-onboarding">Sell on Sosika</a>
+          {h?.footer ?? "Your next favorite meal is just a tap away."}{" "}
+          <a className="underline font-semibold" href="/vendor-onboarding">{h?.sell ?? "Sell on Sosika"}</a>
         </motion.p>
-        {t && config?.riderForm && (
+        {h && config?.riderForm && (
           <p className="text-center mt-1">
             <Link to="/ride" className="inline-flex items-center min-h-[2.75rem] px-3 text-xs underline font-semibold text-content-secondary">
-              {t.home.ride}
+              {h.ride}
             </Link>
           </p>
         )}
       </motion.div>
 
-      <Navbar />
+      <Navbar labels={h && { Home: h.navHome, Search: h.navSearch, Orders: h.navOrders, Cart: h.navCart }} />
     </div>
   );
 }
