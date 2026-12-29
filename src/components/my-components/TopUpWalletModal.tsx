@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useWallet } from "../../context/WalletContext";
 import BottomSheet from "./BottomSheet";
+import { openPrivately } from "../../lib/openPrivately";
 
 interface TopUpWalletModalProps {
   isOpen: boolean;
@@ -121,15 +122,14 @@ export default function TopUpWalletModal({ isOpen, onClose }: TopUpWalletModalPr
           Step 2 · Confirm with us
         </div>
         <div className="grid grid-cols-2 gap-2.5">
-          <a
-            href={getWhatsAppUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => openPrivately(getWhatsAppUrl())}
             className="flex items-center justify-center gap-2 bg-sosika-amber text-sosika-ground font-bold py-3 rounded-2xl text-sm active:opacity-90 transition-opacity"
           >
             <MessageSquare size={15} />
             <span>WhatsApp</span>
-          </a>
+          </button>
           <a
             href={`tel:${ADMIN_PHONE}`}
             className="flex items-center justify-center gap-2 bg-surface-2 border border-edge-2 text-content font-bold py-3 rounded-2xl text-sm"

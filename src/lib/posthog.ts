@@ -1,11 +1,12 @@
 import posthog from 'posthog-js'
 import { isImpersonating } from './impersonation'
+import { scrub } from './analyticsPrivacy'
 
 let initialized = false
 
 // Admin and the vendor link pages aren't customer traffic: keep them out of
 // the web analytics the admin console reads back (workers/src/lib/posthogQuery.ts).
-const EXCLUDED_PATHS = /^\/(admin|v)(\/|$)/
+const EXCLUDED_PATHS = /^\/(admin|impersonate|v|t)(\/|$)/
 
 export function initPostHog() {
   if (initialized) return
@@ -20,6 +21,16 @@ export function initPostHog() {
     // SPA page views on every route change (visitors, top pages, sources).
     capture_pageview: 'history_change',
     autocapture: true,
+    // Clicks are still counted, but without the text or attributes of what was
+    // clicked: that is where names, phones and addresses are on screen.
+    mask_all_text: true,
+    mask_all_element_attributes: true,
+    // A replay records the screen itself (saved places, order pages, maps).
+    disable_session_recording: true,
+    disable_capture_url_hashes: true,
+    // The app uses no feature flags, and that request sends the first-visit URL
+    // without passing through before_send.
+    advanced_disable_feature_flags: true,
     // JS errors -> PostHog error tracking ($exception events).
     capture_exceptions: true,
     // Core Web Vitals ($web_vitals events: LCP, INP, CLS, FCP).
@@ -31,7 +42,13 @@ export function initPostHog() {
       // An admin logged in as a customer isn't customer traffic.
       if (isImpersonating()) return null
       const path = typeof window !== 'undefined' ? window.location.pathname : ''
-      return EXCLUDED_PATHS.test(path) ? null : event
+      if (EXCLUDED_PATHS.test(path)) return null
+      return {
+        ...event,
+        properties: scrub(event.properties),
+        ...(event.$set ? { $set: scrub(event.$set) } : {}),
+        ...(event.$set_once ? { $set_once: scrub(event.$set_once) } : {}),
+      }
     },
   })
 

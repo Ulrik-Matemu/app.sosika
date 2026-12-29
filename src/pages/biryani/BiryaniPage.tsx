@@ -29,6 +29,8 @@ import TopUpWalletModal from "../../components/my-components/TopUpWalletModal";
 import Navbar from "../../components/my-components/navbar";
 import Swal from "sweetalert2";
 import posthog from "posthog-js";
+import { openPrivately } from "../../lib/openPrivately";
+import { randomRef } from "../../lib/analyticsPrivacy";
 
 emailjs.init(import.meta.env.VITE_EMAILJS_USER_ID);
 
@@ -354,7 +356,7 @@ export default function BiryaniPage() {
       notifyOrderPlaced(generatedOrderId).catch((err) => console.warn("Order-placed notification failed:", err));
 
       posthog.capture("biryani_order_placed", {
-        order_id: generatedOrderId,
+        order_ref: randomRef(), // never the order id: it opens the order
         is_preorder: !isFriday,
         payment_method: paymentMethod,
         total_amount: totalAmount,
@@ -810,20 +812,19 @@ export default function BiryaniPage() {
                     {copiedLipa ? <Check className="w-3.5 h-3.5 text-emerald-ink" /> : <Copy className="w-3.5 h-3.5" />}
                     {copiedLipa ? "Copied!" : "Copy Lipa Namba"}
                   </button>
-                  <a
-                    href={`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(
+                  <button
+                    type="button"
+                    onClick={() => openPrivately(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(
                       `Habari Sosika! Nimeweka oda ya Biryani (TZS ${(
                         checkoutItem.price +
                         calculatedDeliveryFee +
                         (platformConfig.serviceFee || 1000)
                       ).toLocaleString()}). Simu: ${phoneInput}`
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    )}`)}
                     className="flex-1 py-1.5 rounded-lg bg-sosika-emerald/20 border border-sosika-emerald/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1 hover:bg-sosika-emerald/30"
                   >
                     <MessageSquare className="w-3.5 h-3.5" /> WhatsApp Receipt
-                  </a>
+                  </button>
                 </div>
               </div>
             )}

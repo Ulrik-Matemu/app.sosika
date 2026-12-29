@@ -6,6 +6,7 @@ import { collection, serverTimestamp, doc, getDoc, runTransaction, setDoc } from
 import { useLocationStorage } from './useLocationStorage';
 import { calculateDistance, fetchVendorGeolocation } from '../pages/mood/api/mood-api';
 import posthog from './../lib/posthog';
+import { randomRef } from '../lib/analyticsPrivacy';
 import { toDigits, isValidTZPhone } from '../lib/phone';
 import { notifyOrderPlaced } from '../services/workerApi';
 import { newCustomerKey, saveOrderKey, currentPushToken } from '../lib/orderKeys';
@@ -384,7 +385,7 @@ export function useCart() {
     // Resume loading and continue checkout
     setLoading(true);
 
-    logEvent(analytics, 'reached_checkout', { userId, phone: formattedPhone });
+    logEvent(analytics, 'reached_checkout', { userId });
 
     // 2️⃣ Check if cart is empty
     if (cart.length === 0) {
@@ -681,7 +682,8 @@ export function useCart() {
       });
 
       posthog.capture('order_placed', {
-        orderId: docRef.id,
+        // Never the order id: it opens the order. A random value for unique counts.
+        order_ref: randomRef(),
         total: parseFloat(orderTotal),
         itemCount: cart.length,
         deliveryFee,

@@ -9,6 +9,8 @@
     "dev:emulators": "vite --mode emulators",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test:privacy": "node --test tests/privacy/*.test.ts",
+    "test:privacy:browser": "node tests/privacy/browser-check.mjs",
     "preview": "vite preview",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
