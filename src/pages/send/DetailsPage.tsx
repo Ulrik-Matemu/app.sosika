@@ -1,7 +1,8 @@
 /** /send/details: the price, a few details, and save (or send). */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { Choice, Field, Problem, Screen, Title, primaryClass, secondaryClass } from "../../components/delivery/ui";
+import { Route } from "../../components/delivery/Route";
+import { Choice, Field, NotLive, Problem, Screen, Title, primaryClass, secondaryClass } from "../../components/delivery/ui";
 import type { Dictionary } from "../../i18n/en";
 import { parseShillings, validPhone } from "../../lib/delivery/forms";
 import { errorText, fill, type Lang } from "../../lib/delivery/lang";
@@ -33,6 +34,15 @@ export default function DetailsPage({ t, lang, onToggle, config }: { t: Dictiona
   const lock = useRef(false);
   const asked = useRef(0);
   const sent = useRef(false);
+  // Once the price at the top has scrolled away, it moves beside the button.
+  const [priceAway, setPriceAway] = useState(false);
+  const watcher = useRef<IntersectionObserver | null>(null);
+  const priceBox = useCallback((node: HTMLDivElement | null) => {
+    watcher.current?.disconnect();
+    if (!node) return;
+    watcher.current = new IntersectionObserver(([entry]) => setPriceAway(!entry.isIntersecting));
+    watcher.current.observe(node);
+  }, []);
   const live = config.mode === "LIVE";
 
   const fetchPrice = useCallback(async () => {
@@ -100,7 +110,7 @@ export default function DetailsPage({ t, lang, onToggle, config }: { t: Dictiona
       if (!draft.key) update({ key });
       const result = await sendRequest(requestBody({ ...draft, key }, { quoteId: price.quote.quoteId, live, lang, value, turnstileToken: await bot.token() }));
       sent.current = true;
-      saveDone({ town: price.quote.town.name, code: result.code, status: result.status });
+      saveDone({ town: price.quote.town.name, code: result.code, status: result.status, pickup: pickup!.name, dropoff: dropoff!.name, item: draft.itemType, size: draft.size, fee: price.quote.fee });
       clear(); // phone numbers don't stay on the device once sent
       navigate("/send/saved", { replace: true });
     } catch (err) {
@@ -116,85 +126,103 @@ export default function DetailsPage({ t, lang, onToggle, config }: { t: Dictiona
   }
 
   const fee = price.status === "ok" ? `TZS ${price.quote.fee.toLocaleString("en-US")}` : null;
-  const landmark = (key: "pickupLandmark" | "dropoffLandmark", label: string, place: string) => (
-    <div className="mt-2">
-      <p className="text-[0.875rem] font-bold break-words">{place}</p>
-      <Field label={label} hideLabel placeholder={label} maxLength={120} value={draft[key]} onChange={(e) => update({ [key]: e.target.value })} />
-    </div>
+  /** A trip that can't be priced shows why, and no form. */
+  const blocked = price.status === "problem";
+  const stop = (key: "pickupLandmark" | "dropoffLandmark", label: string, place: string) => (
+    <>
+      <p className="leading-snug font-bold break-words">{place}</p>
+      {!blocked && <Field label={label} hideLabel placeholder={label} maxLength={120} value={draft[key]} onChange={(e) => update({ [key]: e.target.value })} />}
+    </>
   );
 
   return (
     <Screen t={t} onToggle={onToggle} back="/send/dropoff">
-      <Title>{live ? t.details.title : t.details.titleInterest}</Title>
-      {!live && <Problem>{t.send.notLive}</Problem>}
-      {landmark("pickupLandmark", t.details.pickupLandmark, pickup.name)}
-      {landmark("dropoffLandmark", t.details.dropoffLandmark, dropoff.name)}
+      <Title className="mt-2.5 mb-5">{live ? t.details.title : t.details.titleInterest}</Title>
+      <Route
+        gap="pb-3.5"
+        stops={[
+          { key: "from", content: stop("pickupLandmark", t.details.pickupLandmark, pickup.name) },
+          { key: "to", content: stop("dropoffLandmark", t.details.dropoffLandmark, dropoff.name) },
+        ]}
+      />
 
-      <form onSubmit={submit} noValidate>
-        <Choice
-          stacked
-          label={t.details.size}
-          value={draft.size}
-          options={[
-            { value: "small", label: t.details.small, hint: t.details.smallHint },
-            { value: "medium", label: t.details.medium, hint: t.details.mediumHint },
-          ]}
-          onPick={(size) => update({ size })}
-        />
-        <Field label={t.details.yourPhone} type="tel" inputMode="tel" autoComplete="tel" placeholder="07" value={draft.senderPhone} onChange={(e) => update({ senderPhone: e.target.value })} error={problems.sender} />
-        {live && <Field label={t.details.theirPhone} type="tel" inputMode="tel" autoComplete="off" placeholder="07" value={draft.receiverPhone} onChange={(e) => update({ receiverPhone: e.target.value })} error={problems.receiver} />}
-        <Choice
-          stacked
-          label={t.details.payer}
-          value={draft.payer}
-          options={[
-            { value: "sender", label: t.details.iPay },
-            { value: "receiver", label: t.details.theyPay },
-          ]}
-          onPick={(payer) => update({ payer })}
-        />
-        <Field label={t.details.worth} inputMode="numeric" placeholder={fill(t.details.worthExample, { max: max.toLocaleString("en-US") })} value={draft.value} onChange={(e) => update({ value: e.target.value })} error={problems.value} />
+      <div ref={priceBox} data-price aria-live="polite" className="mt-4">
+        {price.status === "loading" && <p className="min-h-[3.5rem] flex items-center text-content-tertiary">{t.details.gettingPrice}</p>}
+        {price.status === "problem" && (
+          <>
+            <Problem action={price.retry ? t.common.retry : undefined} onAction={() => void fetchPrice()}>
+              {price.text}
+            </Problem>
+            {!price.retry && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Link to="/send/pickup" className={secondaryClass}>
+                  {t.send.from}
+                </Link>
+                <Link to="/send/dropoff" className={secondaryClass}>
+                  {t.send.to}
+                </Link>
+              </div>
+            )}
+          </>
+        )}
+        {price.status === "ok" && (
+          <div className="flex flex-wrap items-end justify-between gap-x-3">
+            <p className="font-mono text-[1.875rem] leading-none font-extrabold tracking-tight">{fee}</p>
+            <p className="text-[0.875rem] font-semibold text-content-tertiary">
+              {fill(t.details.distance, { km: price.quote.distanceKm })}
+              {live && ` · ${draft.payer === "sender" ? t.details.payAtPickup : t.details.payAtDropoff}`}
+            </p>
+          </div>
+        )}
+      </div>
+      {!live && <NotLive>{t.send.notLive}</NotLive>}
 
-        <div aria-live="polite" className="mt-5">
-          {price.status === "loading" && <p className="min-h-[2.75rem] text-content-tertiary">{t.details.gettingPrice}</p>}
-          {price.status === "problem" && (
-            <>
-              <Problem action={price.retry ? t.common.retry : undefined} onAction={() => void fetchPrice()}>
-                {price.text}
-              </Problem>
-              {!price.retry && (
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <Link to="/send/pickup" className={secondaryClass}>
-                    {t.send.from}
-                  </Link>
-                  <Link to="/send/dropoff" className={secondaryClass}>
-                    {t.send.to}
-                  </Link>
-                </div>
-              )}
-            </>
-          )}
-          {price.status === "ok" && (
-            <>
-              <p className="text-[2.25rem] font-extrabold tracking-tight">{fee}</p>
-              <p className="text-[0.875rem] text-content-tertiary">
-                {fill(t.details.distance, { km: price.quote.distanceKm })}
-                {live && ` · ${draft.payer === "sender" ? t.details.payAtPickup : t.details.payAtDropoff}`}
-              </p>
-            </>
-          )}
-          {refreshed && <Problem>{t.details.priceRefreshed}</Problem>}
-          {error && <Problem>{errorText(t.errors, error)}</Problem>}
-        </div>
+      {!blocked && (
+        <form onSubmit={submit} noValidate className="flex flex-col flex-1">
+          <Choice
+            stacked
+            label={t.details.size}
+            value={draft.size}
+            options={[
+              { value: "small", label: t.details.small, hint: t.details.smallHint },
+              { value: "medium", label: t.details.medium, hint: t.details.mediumHint },
+            ]}
+            onPick={(size) => update({ size })}
+          />
+          <div className={`mt-3 ${live ? "grid grid-cols-2 gap-3 items-end" : ""}`}>
+            <Field label={t.details.yourPhone} type="tel" inputMode="tel" autoComplete="tel" placeholder="07" value={draft.senderPhone} onChange={(e) => update({ senderPhone: e.target.value })} error={problems.sender} />
+            {live && <Field label={t.details.theirPhone} type="tel" inputMode="tel" autoComplete="off" placeholder="07" value={draft.receiverPhone} onChange={(e) => update({ receiverPhone: e.target.value })} error={problems.receiver} />}
+          </div>
+          <Choice
+            stacked
+            label={t.details.payer}
+            value={draft.payer}
+            options={[
+              { value: "sender", label: t.details.iPay },
+              { value: "receiver", label: t.details.theyPay },
+            ]}
+            onPick={(payer) => update({ payer })}
+          />
+          <div className="mt-2">
+            <Field label={t.details.worth} inputMode="numeric" placeholder={fill(t.details.worthExample, { max: max.toLocaleString("en-US") })} value={draft.value} onChange={(e) => update({ value: e.target.value })} error={problems.value} />
+          </div>
 
-        <div ref={bot.ref} />
-        <button type="submit" disabled={sending || price.status !== "ok"} className={`${primaryClass} mt-4`}>
-          {sending ? t.details.saving : live ? t.details.send : t.details.save}
-        </button>
-        <p className="mt-3 text-[0.8125rem] leading-relaxed text-content-tertiary">
-          {live ? t.details.banned : t.details.bannedInterest} {!live && t.details.keep}
-        </p>
-      </form>
+          <div data-savebar className="sticky bottom-0 z-10 -mx-6 mt-5 border-t border-edge-2 bg-ground px-6 py-3">
+            {refreshed && <Problem>{t.details.priceRefreshed}</Problem>}
+            {error && <Problem>{errorText(t.errors, error)}</Problem>}
+            <div ref={bot.ref} />
+            <div className={`flex flex-wrap items-center gap-3 ${refreshed || error ? "mt-3" : ""}`}>
+              {priceAway && fee && <p className="font-mono text-[1.25rem] font-extrabold whitespace-nowrap">{fee}</p>}
+              <button type="submit" disabled={sending || price.status !== "ok"} className={`${primaryClass} !w-auto flex-1 min-w-[min(11rem,100%)]`}>
+                {sending ? t.details.saving : live ? t.details.send : t.details.save}
+              </button>
+            </div>
+          </div>
+          <p className="text-[0.8125rem] leading-relaxed text-content-tertiary">
+            {live ? t.details.banned : t.details.bannedInterest} {!live && t.details.keep}
+          </p>
+        </form>
+      )}
     </Screen>
   );
 }

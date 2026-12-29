@@ -1,7 +1,7 @@
 /** No price for this place yet: leave a number and be told when the town opens. */
 import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { Field, Problem, Screen, Title, primaryClass, secondaryClass } from "../../components/delivery/ui";
+import { Field, NotLive, Problem, Screen, Success, Title, primaryClass, secondaryClass } from "../../components/delivery/ui";
 import type { Dictionary } from "../../i18n/en";
 import { validPhone } from "../../lib/delivery/forms";
 import { errorText, fill, type Lang } from "../../lib/delivery/lang";
@@ -24,7 +24,7 @@ export default function NotOpenPage({ t, lang, onToggle, config }: { t: Dictiona
   async function submit(e: FormEvent) {
     e.preventDefault();
     setChecked(true);
-    if (lock.current || state === "saved" || !validPhone(phone) || !pickup) return;
+    if (lock.current || !validPhone(phone) || !pickup) return;
     lock.current = true;
     setState("saving");
     setError(null);
@@ -41,25 +41,41 @@ export default function NotOpenPage({ t, lang, onToggle, config }: { t: Dictiona
     }
   }
 
+  if (state === "saved") {
+    return (
+      <Screen t={t} onToggle={onToggle} back="/send">
+        <Success title={t.notOpen.doneTitle} body={town ? fill(t.notOpen.doneBody, { town }) : t.notOpen.doneBodyUnknown}>
+          {config.mode !== "LIVE" && <NotLive>{t.send.notLive}</NotLive>}
+          <Link to="/" className={primaryClass}>
+            {t.common.backHome}
+          </Link>
+        </Success>
+      </Screen>
+    );
+  }
+
   return (
     <Screen t={t} onToggle={onToggle} back="/send">
-      <Title>{town ? fill(t.notOpen.title, { town }) : t.notOpen.titleUnknown}</Title>
-      <p className="text-content-secondary">{t.notOpen.body}</p>
+      <Title size={40} className="mt-7 mb-3.5">
+        {town ? fill(t.notOpen.title, { town }) : t.notOpen.titleUnknown}
+      </Title>
+      <p className="mb-5 leading-relaxed text-content-secondary">{t.notOpen.body}</p>
       <form onSubmit={submit} noValidate>
-        {state !== "saved" && (
-          <Field label={t.notOpen.phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="07" value={phone} onChange={(e) => setPhone(e.target.value)} error={checked && !validPhone(phone) ? t.errors["phone-invalid"] : undefined} />
-        )}
+        <Field label={t.notOpen.phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="07" value={phone} onChange={(e) => setPhone(e.target.value)} error={checked && !validPhone(phone) ? t.errors["phone-invalid"] : undefined} />
         {error && <Problem>{errorText(t.errors, error)}</Problem>}
         <div ref={bot.ref} />
-        <button type="submit" disabled={state !== "idle"} className={`${primaryClass} mt-3`}>
-          <span role="status">{state === "saved" ? t.notOpen.done : state === "saving" ? t.details.saving : t.notOpen.cta}</span>
+        <button type="submit" disabled={state !== "idle"} className={`${primaryClass} mt-3.5`}>
+          {state === "saving" ? t.details.saving : t.notOpen.cta}
         </button>
       </form>
-      <p className="mt-3 text-[0.8125rem] leading-relaxed text-content-tertiary">{t.notOpen.keep}</p>
+      {/* Its first sentence says no rider is coming. */}
+      <p data-notice={config.mode !== "LIVE" ? "not-live" : undefined} className="mt-3 text-[0.875rem] leading-relaxed text-content-tertiary">
+        {t.notOpen.keep}
+      </p>
       {config.riderForm && (
-        <Link to="/ride" className="mt-6 block rounded-2xl border border-edge-3 bg-surface-1 p-4">
-          <span className="block font-bold">{t.notOpen.riderTitle}</span>
-          <span className="block mt-1 text-[0.875rem] text-content-secondary">{town ? fill(t.notOpen.riderBody, { town }) : t.notOpen.riderBodyUnknown}</span>
+        <Link to="/ride" className="mt-auto mb-1 block rounded-[1.125rem] border border-edge-2 bg-surface-1 p-5">
+          <span className="block text-[1.0625rem] font-extrabold">{t.notOpen.riderTitle}</span>
+          <span className="block mt-1 text-[0.9375rem] leading-relaxed text-content-secondary">{town ? fill(t.notOpen.riderBody, { town }) : t.notOpen.riderBodyUnknown}</span>
         </Link>
       )}
       <Link to="/" className={`${secondaryClass} mt-4`}>

@@ -1,18 +1,19 @@
 /** /send/map/:side */
 import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { NotLive } from "../../components/delivery/ui";
 import type { Dictionary } from "../../i18n/en";
 import type { Side } from "../../lib/delivery/sendDraft";
 import { useDraft } from "./draftStore";
 import MapView from "./MapView";
 import { recentPlaces, remember } from "./places";
 
-export default function MapPage({ t }: { t: Dictionary }) {
+export default function MapPage({ t, live }: { t: Dictionary; live: boolean }) {
   const { side } = useParams();
   if (side !== "pickup" && side !== "dropoff") return <Navigate to="/send" replace />;
-  return <Picker key={side} t={t} side={side} />;
+  return <Picker key={side} t={t} side={side} live={live} />;
 }
 
-function Picker({ t, side }: { t: Dictionary; side: Side }) {
+function Picker({ t, side, live }: { t: Dictionary; side: Side; live: boolean }) {
   const { draft, setPlace, update } = useDraft();
   const navigate = useNavigate();
   const landmarkKey = side === "pickup" ? "pickupLandmark" : "dropoffLandmark";
@@ -31,6 +32,8 @@ function Picker({ t, side }: { t: Dictionary; side: Side }) {
         remember(place);
         navigate(side === "dropoff" && draft.pickup ? "/send/details" : "/send");
       }}
-    />
+    >
+      {!live && <NotLive>{t.send.notLive}</NotLive>}
+    </MapView>
   );
 }

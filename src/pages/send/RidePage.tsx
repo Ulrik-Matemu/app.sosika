@@ -1,9 +1,9 @@
 /** /ride: riders asking to work with us. Works whatever the delivery mode, when the owner opens the form. */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Blank, Choice, Field, Problem, Screen, Title, primaryClass, secondaryClass } from "../../components/delivery/ui";
+import { Blank, Field, Problem, Question, Screen, Success, Title, primaryClass, secondaryClass } from "../../components/delivery/ui";
 import { EMPTY_RIDE, loadDraft, rideProblems, saveDraft, type RideDraft } from "../../lib/delivery/forms";
-import { errorText } from "../../lib/delivery/lang";
+import { errorText, fill } from "../../lib/delivery/lang";
 import { useConfig } from "../../lib/delivery/useConfig";
 import { useI18n } from "../../lib/delivery/useI18n";
 import { useTurnstile } from "../../lib/delivery/useTurnstile";
@@ -20,6 +20,7 @@ export default function RidePage() {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
+  const [sentTown, setSentTown] = useState("");
 
   // Kept for going back or reloading; dropped, phone and all, once sent.
   useEffect(() => saveDraft(sessionStorage, KEY, state === "sent" || draft === EMPTY_RIDE ? null : draft), [draft, state]);
@@ -50,6 +51,7 @@ export default function RidePage() {
         lang,
         turnstileToken: await bot.token(),
       });
+      setSentTown(draft.town.trim());
       setState("sent");
       setDraft(EMPTY_RIDE);
       setChecked(false);
@@ -63,8 +65,18 @@ export default function RidePage() {
 
   return (
     <Screen t={t} onToggle={toggle} back="/">
-      <Title>{t.ride.title}</Title>
-      {failed ? (
+      {state !== "sent" && (
+        <Title size={35} className="mt-3 mb-2.5">
+          {t.ride.title}
+        </Title>
+      )}
+      {state === "sent" ? (
+        <Success title={t.ride.doneTitle} body={fill(t.ride.doneBody, { town: sentTown })}>
+          <Link to="/" className={primaryClass}>
+            {t.common.backHome}
+          </Link>
+        </Success>
+      ) : failed ? (
         <Problem action={t.common.retry} onAction={retry}>
           {navigator.onLine ? t.errors.network : t.errors.offline}
         </Problem>
@@ -81,25 +93,27 @@ export default function RidePage() {
           <Field label={t.ride.name} autoComplete="name" value={draft.name} onChange={(e) => set({ name: e.target.value })} error={say(problems.name)} />
           <Field label={t.ride.phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="07" value={draft.phone} onChange={(e) => set({ phone: e.target.value })} error={say(problems.phone)} />
           <Field label={t.ride.town} placeholder={t.ride.townExample} value={draft.town} onChange={(e) => set({ town: e.target.value })} error={say(problems.town)} />
-          {(["motorcycle", "licence"] as const).map((key) => (
-            <Choice
-              key={key}
-              label={t.ride[key]}
-              value={draft[key]}
-              options={[
-                { value: true, label: t.common.yes },
-                { value: false, label: t.common.no },
-              ]}
-              onPick={(v) => set({ [key]: v })}
-              error={problems[key] && t.ride.chooseYesNo}
-            />
-          ))}
+          <div className="mt-3.5">
+            {(["motorcycle", "licence"] as const).map((key) => (
+              <Question
+                key={key}
+                label={t.ride[key]}
+                value={draft[key]}
+                options={[
+                  { value: true, label: t.common.yes },
+                  { value: false, label: t.common.no },
+                ]}
+                onPick={(v) => set({ [key]: v })}
+                error={problems[key] && t.ride.chooseYesNo}
+              />
+            ))}
+          </div>
           <div className="mt-auto pt-6">
             <p className="mb-3 text-[0.8125rem] leading-relaxed text-content-tertiary">{t.ride.keep}</p>
             {error && <Problem>{errorText(t.errors, error)}</Problem>}
             <div ref={bot.ref} />
-            <button type="submit" disabled={state !== "idle"} className={`${primaryClass} mt-3`}>
-              <span role="status">{state === "sent" ? t.ride.sent : state === "sending" ? t.ride.sending : t.ride.send}</span>
+            <button type="submit" disabled={state === "sending"} className={`${primaryClass} mt-3`}>
+              <span role="status">{state === "sending" ? t.ride.sending : t.ride.send}</span>
             </button>
           </div>
         </form>

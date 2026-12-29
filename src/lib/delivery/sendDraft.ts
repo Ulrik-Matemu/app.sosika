@@ -5,6 +5,8 @@ export interface Place {
   source: "search" | "pin" | "current" | "receiver_link";
   /** What the sender sees. Never sent to the server. */
   name: string;
+  /** The line under the name, from search. Never sent either. */
+  detail?: string;
 }
 
 export type Side = "pickup" | "dropoff";

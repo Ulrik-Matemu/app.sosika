@@ -4,8 +4,8 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import { Check, LocateFixed, MapPinned } from "lucide-react";
-import { Blank, Field, Problem, Screen, Secondary, Title, primaryClass } from "../../components/delivery/ui";
+import { Check, LocateFixed } from "lucide-react";
+import { Blank, Field, NotLive, Problem, Screen, Title, linkClass } from "../../components/delivery/ui";
 import { errorText, fill } from "../../lib/delivery/lang";
 import { useConfig } from "../../lib/delivery/useConfig";
 import { useI18n } from "../../lib/delivery/useI18n";
@@ -61,7 +61,7 @@ export default function ReceiverPage() {
       <Screen t={t} onToggle={toggle}>
         <div role="status" className="flex-1 flex flex-col justify-center">
           <Title>{fill(t.link.thanks, { name })}</Title>
-          {config?.mode !== "LIVE" && <p className="font-bold">{t.link.notLive}</p>}
+          {config?.mode !== "LIVE" && <NotLive>{t.link.notLive}</NotLive>}
         </div>
       </Screen>
     );
@@ -80,7 +80,9 @@ export default function ReceiverPage() {
           setPoint(p);
           setMap(false);
         }}
-      />
+      >
+        {config && config.mode !== "LIVE" && <NotLive>{t.link.notLive}</NotLive>}
+      </MapView>
     );
   }
 
@@ -121,37 +123,35 @@ export default function ReceiverPage() {
 
   return (
     <Screen t={t} onToggle={toggle}>
-      <Title>{fill(t.link.title, { name })}</Title>
-      <p className="text-content-secondary">{fill(t.link.body, { item })}</p>
-      {config && config.mode !== "LIVE" && <Problem>{t.link.notLive}</Problem>}
+      <Title size={35} className="mt-8 mb-3">
+        {fill(t.link.title, { name })}
+      </Title>
+      <p className="leading-snug text-content-secondary">{fill(t.link.body, { item })}</p>
+      {config && config.mode !== "LIVE" && <NotLive>{t.link.notLive}</NotLive>}
 
-      <button type="button" onClick={here} disabled={state !== "idle"} aria-pressed={point?.source === "current"} className={`${primaryClass} mt-5 gap-2`}>
-        {point ? <Check className="w-5 h-5" aria-hidden /> : <LocateFixed className="w-5 h-5" aria-hidden />}
-        {state === "locating" ? t.places.locating : point ? t.link.added : t.link.useHere}
+      <button type="button" onClick={here} disabled={state !== "idle"} aria-pressed={point?.source === "current"} className="mt-5 w-full min-h-[5.25rem] px-[1.375rem] py-3 flex items-center justify-between gap-3 text-left rounded-[6px_26px_26px_26px] bg-sosika-cyan text-on-accent text-[1.25rem] leading-tight font-extrabold">
+        <span>{state === "locating" ? t.places.locating : point ? t.link.added : t.link.useHere}</span>
+        {point ? <Check className="w-[1.875rem] h-[1.875rem] flex-none" strokeWidth={3} aria-hidden /> : <LocateFixed className="w-[1.875rem] h-[1.875rem] flex-none" strokeWidth={2.5} aria-hidden />}
       </button>
-      <div className="mt-2">
-        <Secondary onClick={() => setElsewhere(true)} aria-expanded={elsewhere}>
-          {t.link.elsewhere}
-        </Secondary>
-      </div>
+      <button type="button" onClick={() => setElsewhere(true)} aria-expanded={elsewhere} className="mt-1.5 min-h-[3.25rem] text-[0.9375rem] font-bold">
+        {t.link.elsewhere}
+      </button>
       {elsewhere && (
         <>
-          <PlaceSearch t={t} label={t.places.searchDropoff} onPick={(p) => setPoint({ lat: p.lat, lng: p.lng, source: "search" })} />
-          <div className="mt-3">
-            <Secondary onClick={() => setMap(true)}>
-              <MapPinned className="w-5 h-5" aria-hidden />
-              {t.places.map}
-            </Secondary>
-          </div>
+          <PlaceSearch t={t} label={t.places.searchDropoff} placeholder={t.places.searchExample} onPick={(p) => setPoint({ lat: p.lat, lng: p.lng, source: "search" })} />
+          <button type="button" onClick={() => setMap(true)} className={linkClass}>
+            {t.places.map}
+          </button>
         </>
       )}
 
       <form onSubmit={confirm} noValidate className="flex flex-col flex-1">
-        <Field label={t.places.landmarkLabel} placeholder={t.places.landmarkExample} maxLength={120} value={landmark} onChange={(e) => setLandmark(e.target.value)} />
+        <Field multiline label={t.places.landmarkLabel} placeholder={t.places.landmarkExample} maxLength={120} value={landmark} onChange={(e) => setLandmark(e.target.value)} />
         <p className="mt-4 text-[0.8125rem] text-content-tertiary">{t.link.privacy}</p>
         {error && <Problem>{error}</Problem>}
         <div className="mt-auto pt-5">
-          <button type="submit" disabled={!point || state !== "idle"} className={primaryClass}>
+          {/* White, as designed: the cyan button above stays the only filled cyan one. */}
+          <button type="submit" disabled={!point || state !== "idle"} className="w-full min-h-[3.75rem] px-4 rounded-2xl bg-content text-ground text-[1.0625rem] font-extrabold disabled:opacity-60">
             {state === "sending" ? t.details.saving : t.link.confirm}
           </button>
         </div>

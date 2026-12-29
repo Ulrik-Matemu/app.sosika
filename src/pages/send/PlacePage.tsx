@@ -1,8 +1,8 @@
 /** /send/pickup and /send/dropoff. No prices here: the price appears once both points are set. */
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { LocateFixed, MapPinned } from "lucide-react";
-import { Problem, Screen, Secondary, Title, secondaryClass } from "../../components/delivery/ui";
+import { LocateFixed } from "lucide-react";
+import { NotLive, Problem, Screen, Title, linkClass } from "../../components/delivery/ui";
 import type { Dictionary } from "../../i18n/en";
 import type { Lang } from "../../lib/delivery/lang";
 import type { Place, Side } from "../../lib/delivery/sendDraft";
@@ -11,7 +11,7 @@ import { useDraft } from "./draftStore";
 import PlaceSearch from "./PlaceSearch";
 import { currentPosition, recentPlaces, remember } from "./places";
 
-export default function PlacePage({ t, lang, onToggle, side }: { t: Dictionary; lang: Lang; onToggle: () => void; side: Side }) {
+export default function PlacePage({ t, lang, onToggle, side, live }: { t: Dictionary; lang: Lang; onToggle: () => void; side: Side; live: boolean }) {
   const { draft, setPlace } = useDraft();
   const navigate = useNavigate();
   const [problem, setProblem] = useState<string | null>(null);
@@ -43,37 +43,42 @@ export default function PlacePage({ t, lang, onToggle, side }: { t: Dictionary; 
 
   return (
     <Screen t={t} onToggle={onToggle} back="/send">
-      <Title>{side === "pickup" ? t.places.pickupTitle : t.places.dropoffTitle}</Title>
+      <Title size={side === "pickup" ? 35 : 30}>{side === "pickup" ? t.places.pickupTitle : t.places.dropoffTitle}</Title>
+      {!live && <NotLive>{t.send.notLive}</NotLive>}
       {side === "pickup" && (
         <>
-          <Secondary onClick={here} disabled={locating}>
-            <LocateFixed className="w-5 h-5" aria-hidden />
-            {locating ? t.places.locating : t.places.here}
-          </Secondary>
+          <button type="button" onClick={here} disabled={locating} className="mt-2 mb-3 w-full min-h-[5.25rem] px-[1.375rem] py-3 flex items-center justify-between gap-3 text-left rounded-[6px_22px_22px_22px] bg-sosika-cyan text-on-accent text-[1.25rem] font-extrabold disabled:opacity-60">
+            <span>{locating ? t.places.locating : t.places.here}</span>
+            <LocateFixed className="w-[1.875rem] h-[1.875rem] flex-none" strokeWidth={2.5} aria-hidden />
+          </button>
           {problem && <Problem>{problem}</Problem>}
         </>
       )}
-      <PlaceSearch t={t} label={side === "pickup" ? t.places.searchPickup : t.places.searchDropoff} onPick={pick} />
+      {side === "pickup" ? (
+        <PlaceSearch t={t} label={t.places.searchPickup} placeholder={t.places.searchDropoff} onPick={pick} />
+      ) : (
+        <PlaceSearch t={t} label={t.places.searchDropoff} placeholder={t.places.searchExample} onPick={pick} quiet accent />
+      )}
       {side === "dropoff" && <AskReceiver t={t} lang={lang} onAnswered={onward} />}
-      <Link to={`/send/map/${side}`} className={`${secondaryClass} mt-4`}>
-        <MapPinned className="w-5 h-5" aria-hidden />
+      <Link to={`/send/map/${side}`} className={`${linkClass} mt-1 ${side === "pickup" ? "!justify-start" : ""}`}>
         {t.places.map}
       </Link>
       {recent.length > 0 && (
         <>
-          <h2 className="mt-6 text-[0.875rem] font-bold text-content-secondary">{t.places.recent}</h2>
-          <ul className="divide-y divide-edge-2">
+          <h2 className="mt-3 text-[0.875rem] font-semibold text-content-tertiary">{t.places.recent}</h2>
+          <ul>
             {recent.map((p) => (
-              <li key={`${p.lat},${p.lng}`}>
-                <button type="button" onClick={() => pick(p)} className="w-full min-h-[3rem] py-2 text-left font-semibold">
-                  {p.name}
+              <li key={`${p.lat},${p.lng}`} className="border-b border-edge-2">
+                <button type="button" onClick={() => pick(p)} className="w-full min-h-[4.125rem] py-2 text-left">
+                  <span className="block font-bold">{p.name}</span>
+                  {p.detail && <span className="block text-[0.875rem] text-content-tertiary">{p.detail}</span>}
                 </button>
               </li>
             ))}
           </ul>
         </>
       )}
-      <p className="mt-auto pt-6 text-[0.8125rem] text-content-tertiary">{t.places.why}</p>
+      <p className="mt-auto pt-6 text-[0.875rem] leading-relaxed text-content-tertiary">{t.places.why}</p>
     </Screen>
   );
 }

@@ -55,9 +55,9 @@ export default function SendFlow() {
     <DraftProvider>
       <Routes>
         <Route index element={<StartPage {...shared} config={config} />} />
-        <Route path="pickup" element={<PlacePage key="pickup" {...shared} lang={lang} side="pickup" />} />
-        <Route path="dropoff" element={<PlacePage key="dropoff" {...shared} lang={lang} side="dropoff" />} />
-        <Route path="map/:side" element={<MapPage t={t} />} />
+        <Route path="pickup" element={<PlacePage key="pickup" {...shared} lang={lang} side="pickup" live={config.mode === "LIVE"} />} />
+        <Route path="dropoff" element={<PlacePage key="dropoff" {...shared} lang={lang} side="dropoff" live={config.mode === "LIVE"} />} />
+        <Route path="map/:side" element={<MapPage t={t} live={config.mode === "LIVE"} />} />
         <Route path="details" element={<DetailsPage {...shared} lang={lang} config={config} />} />
         <Route path="not-open" element={<NotOpenPage {...shared} lang={lang} config={config} />} />
         <Route path="saved" element={<SavedPage {...shared} />} />

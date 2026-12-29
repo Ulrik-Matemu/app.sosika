@@ -44,7 +44,7 @@ const sw: Dictionary = {
     dropEyebrow: "Mwisho · Ijumaa 11:00",
     dropTitle: "Agiza Biryani ya Ijumaa", // design
     liveNow: "Ipo sasa",
-    countdown: "siku {days}, saa {hours}",
+    countdown: "siku {days}, masaa {hours}",
     recipes: "Mapishi", // design
     cook: "Pika mwenyewe leo usiku", // design
     daily: "Mapishi ya Kitanzania kila siku", // design
@@ -68,21 +68,23 @@ const sw: Dictionary = {
     keep: "Tunahifadhi taarifa hizi kwa miezi 12, au hadi uombe zifutwe.", // design
     send: "Tuma taarifa zangu", // design
     sending: "Inatuma…",
-    sent: "Tumepokea. Tutakupigia", // design
     chooseYesNo: "Chagua ndiyo au hapana.",
     closed: "Kwa sasa hatupokei maombi ya madereva.",
+    doneTitle: "Tumepokea taarifa zako",
+    doneBody: "Tutakupigia tutakapoanza {town}.",
   },
   send: {
     heading: "Tunapeleka nini?", // design
     item: "Mzigo", // design
     from: "Chukua kutoka", // design
-    to: "Unaenda wapi?", // design
+    to: "Mzigo unaenda wapi?",
     choose: "Chagua",
     note: "Utaona bei kabla ya kutuma. Huhitaji akaunti.", // design
     notLive: "Huduma bado haijaanza. Hakuna dereva atakayekuja.",
     orderInstead: "Agiza chakula", // design
     continue: "Ona bei",
     closed: "Kutuma mizigo bado hakujaanza.",
+    notChosen: "Bado hujachagua",
   },
   items: {
     documents: "Nyaraka", // design
@@ -94,11 +96,11 @@ const sw: Dictionary = {
   },
   places: {
     pickupTitle: "Tuchukue wapi?", // design
-    dropoffTitle: "Unaenda wapi?", // design
+    dropoffTitle: "Mzigo unaenda wapi?",
     here: "Nilipo sasa hivi", // design
     searchPickup: "Au tafuta mahali", // design
     searchDropoff: "Mahali, mtaa au alama", // design
-    searchExample: "Mahali, mtaa au alama", // design
+    searchExample: "Mfano: Njiro Complex",
     map: "Weka kwenye ramani", // design
     recent: "Maeneo ya karibuni", // design
     why: "Tunatumia eneo lako kwa bei na usafirishaji wa mzigo huu tu.", // design
@@ -143,12 +145,12 @@ const sw: Dictionary = {
     notLive: "Huduma bado haijaanza, kwa hiyo hakuna dereva anayekuja.",
   },
   details: {
-    title: "Karibu uende",
+    title: "Mzigo uko karibu kuondoka",
     titleInterest: "Bei yako",
-    size: "Ni kubwa kiasi gani?",
-    small: "Ndogo",
+    size: "Mzigo ni mkubwa kiasi gani?",
+    small: "Mdogo",
     smallHint: "Unaingia kwenye begi",
-    medium: "Wastani",
+    medium: "Wa wastani",
     mediumHint: "Unaingia kwenye boksi la dereva",
     pickupLandmark: "Alama ya pa kuchukulia",
     dropoffLandmark: "Alama ya pa kupeleka",
@@ -159,7 +161,7 @@ const sw: Dictionary = {
     theyPay: "Analipa mpokeaji",
     payAtPickup: "Utalipa mzigo unapochukuliwa",
     payAtDropoff: "Atalipa mzigo unapofika",
-    worth: "Thamani yake ni kiasi gani?",
+    worth: "Mzigo una thamani gani?",
     worthExample: "TZS, hadi {max}",
     gettingPrice: "Tunatafuta bei yako…",
     priceFailed: "Hatukuweza kupata bei.",
@@ -180,6 +182,8 @@ const sw: Dictionary = {
     body: "Tumehifadhi ombi lako. Tutakutumia SMS moja tutakapoanza kupeleka mizigo {town}.",
     sentTitle: "Ombi limetumwa",
     sentBody: "Namba ya ombi lako ni {code}.",
+    itemLine: "{item}, {size}",
+    priceLater: "TZS {fee} tutakapoanza",
   },
   notOpen: {
     title: "Bado hatujafika {town}", // design
@@ -187,11 +191,13 @@ const sw: Dictionary = {
     body: "Acha namba yako. Tutakutumia SMS moja tutakapoanza kupeleka mizigo huko.", // design
     phone: "Namba yako ya simu", // design
     cta: "Nijulisheni mkianza", // design
-    done: "Tumehifadhi. Tutakutumia SMS", // design
     keep: "Hakuna dereva atakayekuja leo. Tutatumia namba yako kwa hili tu, na kuihifadhi kwa miezi 12.",
     riderTitle: "Una pikipiki?", // design
     riderBody: "Tunafungua mji ukiwa na madereva. Jiunge ili tuanze {town} mapema.", // design
     riderBodyUnknown: "Tunafungua mji ukiwa na madereva. Jiunge ili tuanze kwako mapema.",
+    doneTitle: "Tumehifadhi namba yako",
+    doneBody: "Tutakutumia SMS moja tutakapoanza kupeleka mizigo {town}.",
+    doneBodyUnknown: "Tutakutumia SMS moja tutakapoanza kupeleka mizigo huko.",
   },
   errors: {
     "delivery-closed": "Kutuma mizigo bado hakujaanza.",

@@ -13,14 +13,17 @@ interface Props {
   t: Dictionary;
   label: string;
   onPick: (place: Place) => void;
+  placeholder: string;
+  quiet?: boolean;
+  accent?: boolean;
 }
 
-export default function PlaceSearch({ t, label, onPick }: Props) {
+export default function PlaceSearch({ t, label, onPick, placeholder, quiet, accent }: Props) {
   const [query, setQuery] = useState("");
   const [used, setUsed] = useState(false);
   return (
     <div>
-      <Field label={label} placeholder={t.places.searchExample} value={query} autoComplete="off" onFocus={() => setUsed(true)} onChange={(e) => {
+      <Field label={label} quiet={quiet} accent={accent} placeholder={placeholder} value={query} autoComplete="off" onFocus={() => setUsed(true)} onChange={(e) => {
         setQuery(e.target.value);
         setUsed(true);
       }} />
@@ -73,7 +76,7 @@ function Results({ t, query, onPick }: { t: Dictionary; query: string; onPick: (
         session.current = null; // the session ends with the chosen place
         const at = found?.geometry?.location;
         if (!at) return setState({ status: "failed" });
-        onPick({ lat: at.lat(), lng: at.lng(), source: "search", name: p.structured_formatting?.main_text || p.description });
+        onPick({ lat: at.lat(), lng: at.lng(), source: "search", name: p.structured_formatting?.main_text || p.description, detail: p.structured_formatting?.secondary_text });
       }
     );
   }

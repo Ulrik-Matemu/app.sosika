@@ -1,8 +1,13 @@
-/** What the "saved" screen shows. No names, numbers or places. */
+/** What the "saved" screen shows. No phone numbers or people's names. */
 export interface Done {
   town: string;
   code: string;
   status: string;
+  pickup: string;
+  dropoff: string;
+  item: string;
+  size: string;
+  fee: number;
 }
 const KEY = "sosika_send_done";
 

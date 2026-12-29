@@ -7,6 +7,7 @@ import { useLocationStorage } from "../../hooks/useLocationStorage";
 import posthog from "./../../lib/posthog";
 import { ArrowRight, Search, Settings as SettingsIcon } from "lucide-react";
 import { LangButton } from "../../components/delivery/ui";
+import { Route } from "../../components/delivery/Route";
 import { fill } from "../../lib/delivery/lang";
 import DropCard from "../../components/my-components/DropCard";
 import Navbar from "../../components/my-components/navbar";
@@ -131,13 +132,24 @@ export default function MoodSelection() {
         </motion.div>
 
         {h && config?.sendItemCard && (
-          <Link to="/send" className="mb-7 flex items-center justify-between gap-3 rounded-[6px_22px_22px_22px] bg-content text-ground p-5">
-            <span>
-              <span className="block text-[1.4375rem] leading-tight font-extrabold tracking-tight">{h.sendTitle}</span>
-              <span className="block mt-1 text-[0.875rem] opacity-75">{h.sendKinds}</span>
-              <span className="block mt-3 text-[0.875rem] font-bold">{config.mode === "LIVE" ? h.sendLive : h.sendSoon}</span>
-            </span>
-            <ArrowRight className="w-5 h-5 flex-none" aria-hidden />
+          <Link to="/send" className="mb-7 flex items-center justify-between gap-[12px] rounded-[6px_22px_22px_22px] bg-content text-ground py-[20px] pr-[20px] pl-[18px] break-words">
+            <Route
+              className="min-w-0 flex-1"
+              gap="pb-3"
+              stops={[
+                {
+                  key: "what",
+                  content: (
+                    <>
+                      <span className="block text-[1.4375rem] leading-tight font-extrabold tracking-tight">{h.sendTitle}</span>
+                      <span className="block mt-1 text-[0.875rem] opacity-75">{h.sendKinds}</span>
+                    </>
+                  ),
+                },
+                { key: "when", content: <span className="block min-h-[1.5rem] text-[0.875rem] leading-relaxed font-bold">{config.mode === "LIVE" ? h.sendLive : h.sendSoon}</span> },
+              ]}
+            />
+            <ArrowRight className="w-[26px] h-[26px] flex-none" strokeWidth={3} aria-hidden />
           </Link>
         )}
 
@@ -255,20 +267,20 @@ export default function MoodSelection() {
           />
         </motion.div>
 
-        {/* Footer text */}
-        <motion.p
-          variants={itemVariants}
-          className="text-center text-content-faint text-xs mt-6 font-medium"
-        >
-          {h?.footer ?? "Your next favorite meal is just a tap away."}{" "}
-          <a className="underline font-semibold" href="/vendor-onboarding">{h?.sell ?? "Sell on Sosika"}</a>
-        </motion.p>
-        {h && config?.riderForm && (
-          <p className="text-center mt-1">
-            <Link to="/ride" className="inline-flex items-center min-h-[2.75rem] px-3 text-xs underline font-semibold text-content-secondary">
-              {h.ride}
-            </Link>
-          </p>
+        {/* Footer: with the rider form open, the two ways to work with us side by side. */}
+        {h && config?.riderForm ? (
+          <div className="mt-3 grid grid-cols-2 text-center text-[0.875rem] font-semibold text-content-secondary">
+            <a className="min-h-[3rem] flex items-center justify-center" href="/vendor-onboarding">{h.sell}</a>
+            <Link className="min-h-[3rem] flex items-center justify-center" to="/ride">{h.ride}</Link>
+          </div>
+        ) : (
+          <motion.p
+            variants={itemVariants}
+            className="text-center text-content-faint text-xs mt-6 font-medium"
+          >
+            {h?.footer ?? "Your next favorite meal is just a tap away."}{" "}
+            <a className="underline font-semibold" href="/vendor-onboarding">{h?.sell ?? "Sell on Sosika"}</a>
+          </motion.p>
         )}
       </motion.div>
 

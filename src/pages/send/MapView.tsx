@@ -3,7 +3,7 @@
  * receiver. Downloads Google Maps when it appears.
  */
 import { useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, LocateFixed, MapPin } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { GoogleMap } from "@react-google-maps/api";
 import { MapProvider, useMapLoader } from "../../services/map-provider";
 import { Field, Primary, Problem, Secondary } from "../../components/delivery/ui";
@@ -85,23 +85,28 @@ function Picker({ t, start: given, landmark, onLandmark, confirmLabel, onConfirm
               onDragStart={() => (atMe.current = false)}
               options={{ streetViewControl: false, mapTypeControl: false, fullscreenControl: false, gestureHandling: "greedy", clickableIcons: false }}
             />
-            <MapPin aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full w-10 h-10 text-sosika-cyan drop-shadow-lg" />
+            {/* The pin's foot marks the middle of the map. */}
+            <svg aria-hidden width="56" height="74" viewBox="0 0 56 74" className="pointer-events-none absolute left-1/2 top-1/2 -ml-7 -mt-[68px] text-sosika-cyan">
+              <ellipse cx="28" cy="69" rx="9" ry="3.5" fill="#000" opacity="0.6" />
+              <path d="M28 48V68" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="28" cy="26" r="24" fill="currentColor" />
+              <circle cx="28" cy="26" r="8" className="fill-ground" />
+            </svg>
           </>
         )}
-        <button type="button" onClick={onBack} aria-label={t.common.back} className="absolute top-3 left-3 w-11 h-11 flex items-center justify-center rounded-full bg-ground border border-edge-3">
+        <button type="button" onClick={onBack} aria-label={t.common.back} className="absolute top-5 left-5 w-12 h-12 flex items-center justify-center rounded-full bg-ground border border-edge-3">
           <ArrowLeft className="w-5 h-5" aria-hidden />
         </button>
         {usable && (
-          <button type="button" onClick={locate} className="absolute top-3 right-3 min-h-[2.75rem] px-4 flex items-center gap-2 rounded-full bg-ground border border-edge-3 text-[0.875rem] font-bold">
-            <LocateFixed className="w-4 h-4" aria-hidden />
+          <button type="button" onClick={locate} className="absolute bottom-9 right-5 min-h-[3rem] px-[1.125rem] flex items-center rounded-full bg-ground border border-edge-3 text-[0.875rem] font-bold">
             {t.places.here}
           </button>
         )}
       </div>
       {usable && (
-        <section className="px-6 pt-4 pb-6 max-w-md w-full mx-auto overflow-y-auto">
-          <h1 className="text-[1.25rem] font-extrabold">{t.places.mapTitle}</h1>
-          <Field label={t.places.landmarkLabel} placeholder={t.places.landmarkExample} maxLength={120} value={landmark} onChange={(e) => onLandmark(e.target.value)} />
+        <section className="relative -mt-[22px] rounded-t-[22px] border-t border-edge-2 bg-ground px-6 pt-[1.375rem] pb-6 max-w-md w-full mx-auto max-h-[60%] overflow-y-auto">
+          <h1 className="text-[1.625rem] leading-tight font-extrabold tracking-tight">{t.places.mapTitle}</h1>
+          <Field quiet label={t.places.landmarkLabel} placeholder={t.places.landmarkExample} maxLength={120} value={landmark} onChange={(e) => onLandmark(e.target.value)} />
           {problem && <Problem>{problem}</Problem>}
           {zoom < MIN_ZOOM && <p className="mt-2 text-[0.875rem] text-content-tertiary">{t.places.zoomIn}</p>}
           {children}

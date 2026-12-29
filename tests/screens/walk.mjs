@@ -225,14 +225,17 @@ async function newPage({ lang = "sw", theme = "dark" } = {}) {
     await sleep(150);
   };
   page.type = async (label, value) => {
-    const q = `[...document.querySelectorAll("input")].find((i) => (i.labels?.[0]?.innerText ?? "").trim().toLowerCase() === ${JSON.stringify(label.toLowerCase())})`;
+    const q = `[...document.querySelectorAll("input, textarea")].find((i) => (i.labels?.[0]?.innerText ?? "").trim().toLowerCase() === ${JSON.stringify(label.toLowerCase())})`;
     await page.until(`!!(${q})`, `field "${label}"`);
     await page.run(`(() => { const i = ${q}; i.focus(); i.select(); })()`);
     if (value) await s("Input.insertText", { text: value });
-    else await page.run(`(() => { const i = ${q}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ""); i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    else await page.run(`(() => { const i = ${q}; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), "value").set.call(i, ""); i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await sleep(60);
   };
   page.shot = async (name) => {
+    // Otherwise the wordmark is sometimes drawn in a stand-in font.
+    const fonts = await page.run(`Promise.all(['900 23px "Titillium Web"', '800 30px "Plus Jakarta Sans"', '700 30px "JetBrains Mono"'].map((f) => document.fonts.load(f))).then((all) => document.fonts.ready.then(() => all.every((a) => a.length > 0)))`);
+    if (!fonts) throw new Error(`fonts did not load for ${name}`);
     await sleep(500);
     const height = Math.max(844, Math.min(2600, await page.run(`Math.ceil(Math.max(document.documentElement.scrollHeight, document.querySelector("main")?.scrollHeight ?? 0))`)));
     await s("Emulation.setDeviceMetricsOverride", { width: 390, height, deviceScaleFactor: 2, mobile: true });
@@ -286,11 +289,11 @@ const failWith = (page, path, code, status) => {
 const audit = (page) =>
   page.run(`(() => {
     const bad = [];
-    for (const e of document.querySelectorAll("main button, main a, main input")) {
+    for (const e of document.querySelectorAll("main button, main a, main input, main textarea")) {
       if (e.closest("nav")) continue;
       const r = e.getBoundingClientRect();
       if (r.width && r.height && r.height < 43.5 && !e.classList.contains("sr-only")) bad.push("small: " + (e.innerText || e.getAttribute("aria-label") || e.type).trim().slice(0, 30) + " " + Math.round(r.height));
-      if (e.tagName === "INPUT" && !e.labels?.length && !e.getAttribute("aria-label")) bad.push("no label: " + e.placeholder);
+      if (e.tagName !== "BUTTON" && e.tagName !== "A" && !e.labels?.length && !e.getAttribute("aria-label")) bad.push("no label: " + e.placeholder);
     }
     return bad;
   })()`);
@@ -314,6 +317,18 @@ async function screen(page, name, { big = true } = {}) {
     if (wide) problems.overflow.push({ name, ...wide });
   }
 }
+
+/** While deliveries are not running, each send screen says so, once. */
+const oneNotice = async (page, name) => {
+  const n = await page.run(`document.querySelectorAll('[data-notice="not-live"]').length`);
+  check(n === 1, `${name}: says once that no rider is coming`, n);
+};
+/** The success screen has the keyboard focus on its heading, described by its sentence. */
+const success = async (page, name, title, sentence) => {
+  await page.until(`document.activeElement?.tagName === "H1"`, `${name} heading focus`);
+  const got = await page.run(`[document.activeElement.innerText, document.getElementById(document.activeElement.getAttribute("aria-describedby"))?.innerText, document.querySelectorAll("form").length]`);
+  check(got[0] === title && got[1] === sentence && got[2] === 0, `${name}: a success screen replaces the form and takes focus`, got);
+};
 
 // ---------------------------------------------------------------------- walk
 async function walk(lang, words) {
@@ -343,20 +358,23 @@ async function walk(lang, words) {
   await page.see(w.ride.send);
   check((await page.run(`document.querySelector('input[autocomplete="tel"]').value`)) === phone, `${lang} ride: reload keeps the form`);
   await page.run(`(() => { const b = document.querySelector('button[type="submit"]'); b.click(); b.click(); })()`);
-  await page.see(w.ride.sent);
+  await page.see(w.ride.doneTitle);
+  await success(page, `${lang} ride`, w.ride.doneTitle, w.ride.doneBody.replace("{town}", "Kahama"));
   check(page.posts("/rider-interest") === 1, `${lang} ride: a double press sends once`, page.posts("/rider-interest"));
   check(!(await page.run(`JSON.stringify([sessionStorage, localStorage])`)).includes("0712"), `${lang} ride: phone not kept after sending`);
-  await screen(page, shot("ride-sent"), { big: false });
+  await screen(page, shot("ride-sent"));
   check(page.mapsLoads() === 0, `${lang}: home and /ride load no Google Maps`, page.mapsLoads());
 
   // Send: start and pickup
   await page.go("/send");
   await page.see(w.send.notLive);
   await screen(page, shot("send-start"));
+  await oneNotice(page, `${lang} send-start`);
   await page.click(w.send.from === "" ? "" : w.send.choose, "a");
   await page.see(w.places.pickupTitle);
   check(page.mapsLoads() === 0, `${lang}: no Google Maps before search or the map is opened`, page.mapsLoads());
   await screen(page, shot("send-pickup"));
+  await oneNotice(page, `${lang} send-pickup`);
 
   await page.run("window.__noLocation = true");
   await page.click(w.places.here, "button");
@@ -375,10 +393,12 @@ async function walk(lang, words) {
   await page.click(w.send.to, "a");
   await page.see(w.link.askTitle);
   await screen(page, shot("send-dropoff"));
+  await oneNotice(page, `${lang} send-dropoff`);
   await page.click(w.places.map, "a");
   await page.see(w.places.mapTitle);
   await page.type(w.places.landmarkLabel, "Geti la bluu");
   await screen(page, shot("send-map"), { big: false });
+  await oneNotice(page, `${lang} send-map`);
   await page.run(`history.back()`);
   await sleep(500);
 
@@ -391,14 +411,37 @@ async function walk(lang, words) {
   await dropoff("Usa", "Usa River Market");
   await page.see(w.details.tripTooLong);
   await screen(page, shot("error-trip-too-long"), { big: false });
+  check(await page.run(`!document.querySelector("form") && !document.querySelector("main input")`), `${lang} error-trip-too-long: no form for a trip that can't be priced`);
+  await oneNotice(page, `${lang} error-trip-too-long`);
   await dropoff("Bus", "Moshi Bus Stand");
   await page.see(w.details.differentTowns);
   await screen(page, shot("error-two-towns"), { big: false });
+  check(await page.run(`!document.querySelector("form") && !document.querySelector("main input")`), `${lang} error-two-towns: no form for a trip that can't be priced`);
+  await oneNotice(page, `${lang} error-two-towns`);
 
   // Details and price
   await dropoff("Njiro", "Njiro Complex");
   await page.see("TZS ");
   await screen(page, shot("send-details"));
+  await oneNotice(page, `${lang} send-details`);
+  await page.go("/send");
+  await screen(page, shot("send-start-chosen"));
+  await oneNotice(page, `${lang} send-start-chosen`);
+  await page.go("/send/details");
+  await page.see("TZS ");
+  await page.run("window.scrollTo(0, 0)");
+  const top = await page.run(`(() => { const price = document.querySelector("[data-price]").getBoundingClientRect(); return { bottom: price.bottom, form: document.querySelector("form").getBoundingClientRect().top, beside: document.querySelector("[data-savebar]").innerText }; })()`);
+  check(top.bottom < 500 && top.bottom <= top.form && !top.beside.includes("TZS"), `${lang} details: the price is at the top, above the form`, top);
+  // A short screen, as with the keyboard open: the price leaves the top and joins the button.
+  const viewport = (height) => page.s("Emulation.setDeviceMetricsOverride", { width: 390, height, deviceScaleFactor: 2, mobile: true });
+  await viewport(520);
+  await page.run("window.scrollTo(0, document.documentElement.scrollHeight)");
+  await page.until(`document.querySelector("[data-savebar]").innerText.includes("TZS")`, "the price beside the button");
+  check(await page.run(`(() => { const b = document.querySelector('button[type="submit"]').getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()`), `${lang} details: scrolled, the price sits beside the button`);
+  const { data: scrolled } = await page.s("Page.captureScreenshot", { format: "png" });
+  writeFileSync(join(OUT, `${shot("send-details-scrolled")}.png`), Buffer.from(scrolled, "base64"));
+  await viewport(844);
+  await page.run("window.scrollTo(0, 0)");
   await page.click(w.details.save, "button");
   await page.see(w.errors["phone-invalid"]);
   await screen(page, shot("error-details-fields"), { big: false });
@@ -475,6 +518,7 @@ async function walk(lang, words) {
   check(!stored.includes('"receiver"'), `${lang} send: no receiver stored in interest mode`);
   check(!(await page.run(`JSON.stringify([sessionStorage, localStorage])`)).includes("0712"), `${lang} send: phone not kept after sending`);
   await screen(page, shot("send-saved"));
+  await oneNotice(page, `${lang} send-saved`);
   await page.run(`history.back()`);
   await sleep(800);
   check(page.posts("/delivery/request") === posted + 1, `${lang} send: going back after saving sends nothing`);
@@ -487,11 +531,14 @@ async function walk(lang, words) {
   await page.see("Moshi");
   await page.until(`location.pathname === "/send/not-open"`, "the not-open screen");
   await screen(page, shot("send-not-open"));
+  await oneNotice(page, `${lang} send-not-open`);
   await page.type(w.notOpen.phone, phone);
   await page.run(`(() => { const b = document.querySelector('button[type="submit"]'); b.click(); b.click(); })()`);
-  await page.see(w.notOpen.done);
+  await page.see(w.notOpen.doneTitle);
+  await success(page, `${lang} not open`, w.notOpen.doneTitle, w.notOpen.doneBody.replace("{town}", "Moshi"));
+  await oneNotice(page, `${lang} send-not-open-saved`);
   check(page.posts("/delivery/interest") === 1, `${lang} not open: a double press sends once`, page.posts("/delivery/interest"));
-  await screen(page, shot("send-not-open-saved"), { big: false });
+  await screen(page, shot("send-not-open-saved"));
 
   // Receiver link: sender side
   await page.go("/send");
@@ -521,6 +568,7 @@ async function walk(lang, words) {
   check(!seen.includes("Clock Tower") && !seen.includes("Mfano") && !seen.includes("0712"), `${lang} link: receiver sees no pickup, surname or number`, seen);
   await receiver.see(w.link.notLive);
   await screen(receiver, shot("receiver"));
+  await oneNotice(receiver, `${lang} receiver`);
   await receiver.click(w.link.elsewhere, "button");
   await receiver.see(w.places.map);
   await screen(receiver, shot("receiver-elsewhere"), { big: false });
@@ -532,6 +580,7 @@ async function walk(lang, words) {
   await receiver.see(w.link.thanks.replace("{name}", "Neema"));
   check(receiver.posts("/delivery/location-link/answer") === 1, `${lang} link: answered once`);
   await screen(receiver, shot("receiver-done"), { big: false });
+  await oneNotice(receiver, `${lang} receiver-done`);
 
   await page.front();
   await page.until(`document.body.innerText.includes(${JSON.stringify(w.link.answered)})`, "the answer to reach the sender", 25_000).catch(async (e) => {
@@ -564,6 +613,12 @@ async function walk(lang, words) {
   await light.go("/");
   await light.see(w.home.sendTitle);
   await light.shot(`home-${lang}-light`);
+  // The new things on home at double text size: the Send card and the countdown.
+  await light.run(`document.documentElement.style.fontSize = "200%"`);
+  await sleep(300);
+  const wide = await light.run(`(() => { const card = document.querySelector('a[href="/send"]'); const drop = [...document.querySelectorAll("span, p")].filter((e) => /siku \\d|\\dd \\d/.test(e.textContent) && !e.children.length); return [card, ...card.querySelectorAll("*"), ...drop].filter((e) => e.getBoundingClientRect().right > 391 || e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0).map((e) => e.tagName + " " + e.textContent.slice(0, 30)); })()`);
+  check(wide.length === 0, `${lang} home: the Send card and countdown fit at double text size`, wide);
+  await light.run(`document.documentElement.style.fontSize = ""`);
   await light.go("/ride");
   await light.shot(`ride-${lang}-light`);
   await light.go("/send/pickup");
@@ -633,7 +688,7 @@ async function extras(en, sw) {
   }
   await tabTo(`document.activeElement.type === "submit"`);
   await key("Enter", "Enter", 13, "\r");
-  await page.see(en.ride.sent);
+  await page.see(en.ride.doneTitle);
   check(true, "the rider form works with a keyboard alone");
 
   // Old food links open their own screen, the same as on main.
@@ -664,18 +719,23 @@ async function extras(en, sw) {
       const { data } = await p.s("Page.captureScreenshot", { format: "png" });
       return { data, page: p, text: await p.text() };
     };
-    const a = await shotOf(main.page, `http://localhost:${MAIN_PORT}`);
-    const b = await shotOf(branch.page, APP);
-    check(a.text === b.text, "config unreadable: home has the same words as main", [a.text.slice(0, 200), b.text.slice(0, 200)]);
-    if (a.data !== b.data && process.env.SHOTS_DIR) for (const [n, x] of [["main", a], ["branch", b]]) writeFileSync(join(process.env.SHOTS_DIR, `home-${n}.png`), Buffer.from(x.data, "base64"));
-    // A handful of pixels always differ: the pulsing location dot and smoothed corners.
-    const differing = await b.page.run(`(async () => {
+    // A handful of pixels always differ (the pulsing location dot, smoothed
+    // corners). Home fades in, so a capture that caught it moving is taken again.
+    let a, b, differing;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      a = await shotOf(main.page, `http://localhost:${MAIN_PORT}`);
+      b = await shotOf(branch.page, APP);
+      differing = await b.page.run(`(async () => {
       const load = async (d) => { const i = new Image(); i.src = "data:image/png;base64," + d; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; };
       const [x, y] = [await load("${a.data}"), await load("${b.data}")];
       let n = x.length === y.length ? 0 : Infinity;
       for (let i = 0; i < x.length; i += 4) if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2]) n++;
       return n;
     })()`);
+      if (differing < 130) break;
+    }
+    check(a.text === b.text, "config unreadable: home has the same words as main", [a.text.slice(0, 200), b.text.slice(0, 200)]);
+    if (a.data !== b.data && process.env.SHOTS_DIR) for (const [n, x] of [["main", a], ["branch", b]]) writeFileSync(join(process.env.SHOTS_DIR, `home-${n}.png`), Buffer.from(x.data, "base64"));
     check(differing < 130, `config unreadable: home looks like main (${differing} of about 1.3 million pixels differ)`, differing);
   }
 }

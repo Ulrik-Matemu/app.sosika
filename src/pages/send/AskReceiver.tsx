@@ -1,6 +1,6 @@
 /** Creating a receiver link, sharing it, and waiting for the answer. */
 import { useEffect, useRef, useState } from "react";
-import { Link as LinkIcon } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { Field, Primary, Problem, Secondary } from "../../components/delivery/ui";
 import type { Dictionary } from "../../i18n/en";
 import { errorText, fill, type Lang } from "../../lib/delivery/lang";
@@ -90,13 +90,13 @@ export default function AskReceiver({ t, lang, onAnswered }: { t: Dictionary; la
   }
 
   return (
-    <div className="mt-4 rounded-2xl border border-edge-3 bg-surface-1 p-4">
+    <div className={`mt-4 ${!open && !waiting ? "" : "rounded-2xl border border-edge-3 bg-surface-1 p-4"}`}>
       {!open && !waiting ? (
-        <button type="button" onClick={() => setOpen(true)} className="w-full min-h-[2.75rem] flex items-center gap-3 text-left">
-          <LinkIcon className="w-5 h-5 flex-none text-accent-ink" aria-hidden />
+        <button type="button" onClick={() => setOpen(true)} className="w-full flex items-center gap-4 p-[1.125rem] text-left rounded-[6px_22px_22px_22px] bg-sosika-cyan text-on-accent">
+          <MapPin className="w-8 h-8 flex-none" strokeWidth={2.5} aria-hidden />
           <span>
-            <span className="block font-bold">{t.link.askTitle}</span>
-            <span className="block text-[0.8125rem] text-content-tertiary">{t.link.askHelp}</span>
+            <span className="block text-[1.0625rem] leading-tight font-extrabold">{t.link.askTitle}</span>
+            <span className="block mt-0.5 text-[0.875rem] leading-snug font-semibold">{t.link.askHelp}</span>
           </span>
         </button>
       ) : waiting && !expired ? (
@@ -127,9 +127,9 @@ export default function AskReceiver({ t, lang, onAnswered }: { t: Dictionary; la
           {problem}
           <div ref={bot.ref} />
           <div className="mt-3">
-            <Secondary onClick={create} disabled={busy}>
+            <Primary onClick={create} disabled={busy}>
               {expired ? t.link.newLink : t.link.create}
-            </Secondary>
+            </Primary>
           </div>
         </>
       )}
