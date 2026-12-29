@@ -58,6 +58,7 @@ const ImpersonatePage = lazy(() => import("./pages/ImpersonatePage"));
 // Item delivery: downloaded only when opened.
 const RidePage = lazy(() => import("./pages/send/RidePage"));
 const SendFlow = lazy(() => import("./pages/send/SendFlow"));
+const ReceiverPage = lazy(() => import("./pages/send/ReceiverPage"));
 
 const later = (page: React.ReactNode) => <Suspense fallback={<div className="min-h-screen bg-ground" />}>{page}</Suspense>;
 
@@ -104,6 +105,7 @@ function AnimatedRoutes() {
           <Route path="/mood/results" element={<ResultsPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/ride" element={later(<RidePage />)} />
+          <Route path="/l/:token" element={later(<ReceiverPage />)} />
           <Route path="/vendor/:vendorId/menu" element={<VendorMenuPage />} />
           <Route path="/vendor-onboarding" element={<MapProvider><VendorOnboarding /></MapProvider>} />
           <Route path="/vendor-auth" element={<VendorAuthPortal />} />
