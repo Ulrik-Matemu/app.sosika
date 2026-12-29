@@ -17,6 +17,8 @@ import { vendorLinkRoutes } from "./routes/vendorLinks";
 import { smsWebhookRoutes } from "./routes/smsWebhook";
 import { adminRoutes } from "./routes/admin";
 import { deliveryRoutes } from "./routes/delivery";
+import { locationLinkRoutes } from "./routes/locationLinks";
+import { riderInterestRoutes } from "./routes/riderInterest";
 import { sweepOrders } from "./scheduled/sweepOrders";
 import { cleanupDeliveries } from "./scheduled/cleanupDeliveries";
 import { rebuildDay, rollupYesterday } from "./scheduled/rollupMetrics";
@@ -43,6 +45,12 @@ app.use("/photoSubmissionStatus", rateLimit("RL_NOTIFY", "reads"));
 app.use("/delivery/quote", rateLimit("RL_EXPENSIVE", "dquote"));
 app.use("/delivery/request", rateLimit("RL_NOTIFY", "drequest"));
 app.use("/delivery/interest", rateLimit("RL_NOTIFY", "dinterest"));
+app.use("/delivery/config", rateLimit("RL_EXPENSIVE", "dconfig"));
+app.use("/delivery/location-link", rateLimit("RL_NOTIFY", "dlink"));
+app.use("/delivery/location-link/open", rateLimit("RL_NOTIFY", "dlinkuse"));
+app.use("/delivery/location-link/answer", rateLimit("RL_NOTIFY", "dlinkuse"));
+app.use("/delivery/location-link/status", rateLimit("RL_EXPENSIVE", "dlinkpoll"));
+app.use("/rider-interest", rateLimit("RL_NOTIFY", "rinterest"));
 // Vendor link page: requests arrive through the Netlify proxy, so the client
 // IP isn't reliable; key the brake on the token instead.
 // The admin console: per-IP brake on top of the admin-claim check, in case a
@@ -53,7 +61,7 @@ app.use("/v/:token/o.gif", rateLimit("RL_NOTIFY", "vpixel", (c) => c.req.param("
 
 app.onError((err, c) => {
   if (err instanceof HttpError) {
-    return c.json({ error: err.code, message: err.message }, err.status as 400 | 401 | 403 | 404 | 409 | 500);
+    return c.json({ error: err.code, message: err.message, ...(err.field ? { field: err.field } : {}) }, err.status as 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503);
   }
   console.error("[unhandled]", err);
   const counted = recordError(c.env, `route_${c.req.path.split("/")[1] || "root"}`);
@@ -80,6 +88,8 @@ app.route("/", customerReadRoutes);
 app.route("/", vendorLinkRoutes);
 app.route("/", smsWebhookRoutes);
 app.route("/", deliveryRoutes);
+app.route("/", locationLinkRoutes);
+app.route("/", riderInterestRoutes);
 app.route("/", adminRoutes);
 
 // Not exported: every export of the entry module is treated as a Worker

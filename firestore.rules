@@ -430,8 +430,10 @@ service cloud.firestore {
     // Public read: this drives live pricing/feature flags for every
     // customer session (src/hooks/usePlatformConfig.ts). Write is
     // admin-only.
+    // The delivery documents hold pricing inputs and limits, so only admins read
+    // them here; the app gets what it needs from GET /delivery/config.
     match /system_settings/{settingId} {
-      allow read: if true;
+      allow read: if !(settingId in ['delivery', 'delivery_towns']) || isAdmin();
       allow write: if isOwner();
     }
 
@@ -786,5 +788,7 @@ service cloud.firestore {
     match /delivery_rate/{id} { allow read, write: if false; }
     // Trusted sender numbers with a higher daily limit (edited in the Firebase console).
     match /delivery_trusted/{phone} { allow read, write: if false; }
+    match /delivery_location_links/{id} { allow read, write: if false; }
+    match /rider_interest/{id} { allow read, write: if false; }
   }
 }

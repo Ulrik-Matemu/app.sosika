@@ -1,7 +1,8 @@
 /**
- * Public item-delivery routes. All three refuse, and write nothing, while the
+ * Public item-delivery routes. The POSTs refuse, and write nothing, while the
  * mode is OFF (the default).
  *
+ *   GET  /delivery/config   mode, whether to show "Send an item", maximum value, open towns
  *   POST /delivery/quote    {pickup, dropoff}  price for a trip, held 15 minutes
  *   POST /delivery/request  {quoteId, idempotencyKey, sender, receiver, item,
  *                            feePayer, acceptedBannedItems, turnstileToken}
@@ -10,21 +11,22 @@
  * The browser never touches the delivery collections (firestore.rules), and the
  * price and places of a request are only ever read from its stored quote.
  */
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { dbFor } from "../lib/db";
-import { HttpError, failedPrecondition, notFound, permissionDenied, unauthenticated } from "../lib/errors";
-import { limitFor, loadDeliveryConfig, type DeliveryConfig } from "../lib/deliveryConfig";
+import { fail } from "../lib/deliveryErrors";
+import { body, hex, openConfig, random, sha256, type DeliveryCtx } from "../lib/deliveryHttp";
+import { limitFor, loadDeliveryConfig } from "../lib/deliveryConfig";
 import { eatDay } from "../lib/metrics";
 import { fuelFor, priceForRoadKm, straightKm } from "../lib/deliveryPricing";
 import { resolveTrip, townsAt } from "../lib/towns";
-import { parsePerson, parsePlace, parseRequest, type Place } from "../lib/deliveryValidate";
+import { parseLang, parsePerson, parsePlace, parseRequest, type Lang, type Place } from "../lib/deliveryValidate";
 import { verifyTurnstile } from "../lib/turnstile";
 import { verifyFirebaseIdToken } from "../lib/verifyIdToken";
 import { capture } from "../lib/posthogCapture";
+import { findLink } from "../lib/locationLinks";
 
 type App = { Bindings: Env; Variables: Variables };
-type Ctx = Context<App>;
 type Doc = Record<string, unknown>;
 
 export const QUOTE_TTL_MS = 15 * 60_000;
@@ -33,17 +35,6 @@ const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 export const deliveryRoutes = new Hono<App>();
 
-const body = async (c: Ctx) => (await c.req.json<Doc>().catch(() => ({}))) as Doc;
-
-async function openConfig(c: Ctx): Promise<DeliveryConfig> {
-  const config = await loadDeliveryConfig(dbFor(c.env));
-  if (config.mode === "OFF") throw failedPrecondition("Item delivery isn't available yet.");
-  return config;
-}
-
-const hex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
-const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const randomCode = () => [...random(6)].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
 /** 4 digits, without the bias of a plain modulo. */
 function randomPin(): string {
@@ -51,11 +42,24 @@ function randomPin(): string {
   return n >= 4_294_960_000 ? randomPin() : String(n % 10_000).padStart(4, "0");
 }
 
+/** What the app needs to draw its screens. No prices, limits or numbers. */
+deliveryRoutes.get("/delivery/config", async (c) => {
+  const config = await loadDeliveryConfig(dbFor(c.env));
+  const open = config.mode !== "OFF";
+  return c.json({
+    mode: config.mode,
+    sendItemCard: open,
+    maxItemValueTzs: open ? config.maxValueTzs : null,
+    towns: open ? config.towns.filter((t) => t.status === "open").map((t) => t.name).sort() : [],
+    riderForm: config.riderInterestOpen,
+  });
+});
+
 deliveryRoutes.post("/delivery/quote", async (c) => {
   const config = await openConfig(c);
   const b = await body(c);
-  const pickup = parsePlace(b.pickup, "Pickup");
-  const dropoff = parsePlace(b.dropoff, "Drop-off");
+  const pickup = parsePlace(b.pickup, "pickup");
+  const dropoff = parsePlace(b.dropoff, "dropoff");
 
   const trip = resolveTrip(pickup, dropoff, config.towns);
   const no = (reason: string, town: { id: string; name: string } | null) => c.json({ serviceable: false, reason, town: town && { id: town.id, name: town.name } });
@@ -99,15 +103,21 @@ deliveryRoutes.post("/delivery/quote", async (c) => {
   });
 });
 
+/** The language the receiver used on the sender's location link, if there was one. */
+async function receiverLanguage(c: DeliveryCtx, link: unknown): Promise<Lang | null> {
+  const found = await findLink(dbFor(c.env), link);
+  return found?.ownedBySender ? ((found.doc.receiverLang as Lang | undefined) ?? null) : null;
+}
+
 /** In LIVE the sender must have proved the phone number. One-time codes arrive in phase 8. */
-async function requireVerifiedPhone(c: Ctx, phone: string): Promise<void> {
+async function requireVerifiedPhone(c: DeliveryCtx, phone: string): Promise<void> {
   const authz = c.req.header("Authorization") || "";
-  if (!authz.startsWith("Bearer ")) throw unauthenticated("Sign in with your phone number to send an item.");
+  if (!authz.startsWith("Bearer ")) throw fail("sign-in-required");
   const user = await verifyFirebaseIdToken(authz.slice(7), c.env.FIREBASE_PROJECT_ID, c.env.FIREBASE_AUTH_EMULATOR_HOST).catch(() => {
-    throw unauthenticated("Your sign-in has expired. Sign in again.");
+    throw fail("sign-in-expired");
   });
-  if (user.imp) throw permissionDenied("That isn't available while you're logged in as someone else.");
-  if (user.phone !== `+${phone}`) throw permissionDenied("Sign in with the same number you give as the sender.");
+  if (user.imp) throw fail("impersonating");
+  if (user.phone !== `+${phone}`) throw fail("phone-mismatch");
 }
 
 const reply = (d: Doc) => ({ success: true, code: String(d.code), status: String(d.status), fee: Number(d.fee) });
@@ -132,21 +142,22 @@ deliveryRoutes.post("/delivery/request", async (c) => {
   const senderKey = (await sha256(input.sender.phone)).slice(0, 32);
   const ratePath = `delivery_rate/r_${senderKey}_${eatDay(now)}`;
   const token = hex(random(16));
+  const receiverLang = live ? ((await receiverLanguage(c, b.locationLink)) ?? input.lang) : null;
 
   const result = await db.runTransaction(async (tx) => {
     const existing = await tx.get(`deliveries/${id}`);
     if (existing) return { delivery: existing, created: false };
 
     const quote = await tx.get(`delivery_quotes/${input.quoteId}`);
-    if (!quote) throw notFound("That price is no longer available. Get a new one.");
-    if (quote.usedBy) throw failedPrecondition("That price has already been used. Get a new one.");
-    if (!(new Date(String(quote.expiresAt)).getTime() > now.getTime())) throw failedPrecondition("That price has expired. Get a new one.");
+    if (!quote) throw fail("quote-not-found");
+    if (quote.usedBy) throw fail("quote-used");
+    if (!(new Date(String(quote.expiresAt)).getTime() > now.getTime())) throw fail("quote-expired");
     // The price stands, but a town closed since the quote takes no new trips.
-    if (!config.towns.some((t) => t.id === quote.townId && t.status === "open")) throw failedPrecondition("We're not taking requests in this town right now.");
+    if (!config.towns.some((t) => t.id === quote.townId && t.status === "open")) throw fail("town-closed");
 
     const sentToday = Number((await tx.get(ratePath))?.count) || 0;
     const limit = limitFor(config.dailyRequestLimit, await tx.get(`delivery_trusted/${input.sender.phone}`));
-    if (sentToday >= limit) throw new HttpError(429, "resource-exhausted", "That's the limit for today. Call us if you need more.");
+    if (sentToday >= limit) throw fail("daily-limit");
 
     const status = live ? "requested" : "interest";
     const delivery = {
@@ -158,7 +169,8 @@ deliveryRoutes.post("/delivery/request", async (c) => {
       pickup: { ...(quote.pickup as Place), landmark: input.landmarks.pickup || (quote.pickup as Place).landmark },
       dropoff: { ...(quote.dropoff as Place), landmark: input.landmarks.dropoff || (quote.dropoff as Place).landmark },
       sender: input.sender,
-      ...(input.receiver ? { receiver: input.receiver } : {}),
+      lang: input.lang,
+      ...(input.receiver ? { receiver: input.receiver, receiverLang } : {}),
       item: { ...input.item, hasPhoto: false },
       feePayer: input.feePayer,
       // Fixed here for good: nothing recalculates an accepted price.
@@ -203,8 +215,9 @@ deliveryRoutes.post("/delivery/request", async (c) => {
 deliveryRoutes.post("/delivery/interest", async (c) => {
   const config = await openConfig(c);
   const b = await body(c);
-  const person = parsePerson({ name: b.name, phone: b.phone }, "Your");
-  const pickup = parsePlace(b.pickup, "Pickup");
+  const person = parsePerson({ name: b.name, phone: b.phone }, "sender");
+  const lang = parseLang(b.lang);
+  const pickup = parsePlace(b.pickup, "pickup");
   await verifyTurnstile(c.env, b.turnstileToken, c.req.header("cf-connecting-ip"));
 
   const town = townsAt(pickup, config.towns)[0];
@@ -216,6 +229,7 @@ deliveryRoutes.post("/delivery/interest", async (c) => {
     phone: person.phone,
     townId: town?.id ?? null,
     townName: town?.name ?? null,
+    lang,
     pickup,
     createdAt: now,
   });

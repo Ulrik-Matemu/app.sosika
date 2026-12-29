@@ -4,6 +4,8 @@
  * doesn't need to change semantics, just the transport.
  */
 export class HttpError extends Error {
+  /** Which input was wrong, when the code alone does not say. */
+  field?: string;
   constructor(
     public status: number,
     public code: string,

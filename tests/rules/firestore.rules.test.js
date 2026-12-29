@@ -639,7 +639,7 @@ describe("admin roles and two-step verification (admin/c7-levers)", () => {
 });
 
 describe("item delivery: every collection is closed to every browser (phase 5)", () => {
-  const COLLECTIONS = ["deliveries", "delivery_quotes", "delivery_events", "delivery_secrets", "delivery_links", "delivery_interest", "delivery_rate", "delivery_trusted"];
+  const COLLECTIONS = ["deliveries", "delivery_quotes", "delivery_events", "delivery_secrets", "delivery_links", "delivery_interest", "delivery_rate", "delivery_trusted", "delivery_location_links", "rider_interest"];
   const clients = [
     ["a guest", anon],
     ["a signed-in customer", () => as("customerUid", { phone_number: "+255712345678" })],
@@ -658,4 +658,21 @@ describe("item delivery: every collection is closed to every browser (phase 5)",
       await assertFails(deleteDoc(doc(db, name, "x")));
     });
   }
+});
+
+describe("delivery settings are not public (phase 6)", () => {
+  beforeEach(() => seed({ "system_settings/global": { a: 1 }, "system_settings/delivery": { mode: "OFF" }, "system_settings/delivery_towns": { towns: {} } }));
+
+  it.each(["delivery", "delivery_towns"])("only admins read system_settings/%s; owners write it", async (id) => {
+    for (const db of [anon(), as("customerUid")]) await assertFails(getDoc(doc(db, "system_settings", id)));
+    await assertSucceeds(getDoc(doc(admin(), "system_settings", id)));
+    await assertSucceeds(updateDoc(doc(admin(), "system_settings", id), { mode: "OFF" }));
+    await assertFails(updateDoc(doc(as("customerUid"), "system_settings", id), { mode: "LIVE" }));
+  });
+
+  it("leaves the global settings public, and the collection can't be listed by strangers", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "system_settings", "global")));
+    await assertFails(getDocs(collection(anon(), "system_settings")));
+    await assertSucceeds(getDocs(collection(admin(), "system_settings")));
+  });
 });

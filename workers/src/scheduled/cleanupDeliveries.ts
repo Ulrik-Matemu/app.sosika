@@ -1,6 +1,6 @@
 /**
- * Deletes price quotes a day after they expire, used or not: each holds the
- * exact pickup and drop-off points. A delivery keeps its own copy of the price
+ * Deletes price quotes and receiver links a day after they expire, used or
+ * not: both hold exact places. A delivery keeps its own copy of the price
  * inputs and places.
  *
  * A Firestore TTL policy would need billing enabled, so the cron does it, a
@@ -14,10 +14,14 @@ export const CLEANUP_BATCH = 20;
 
 export async function cleanupDeliveries(env: Env, now: Date): Promise<number> {
   const db = dbFor(env);
-  const old = await db.runQuery("delivery_quotes", {
-    where: [{ field: "expiresAt", op: "<", value: new Date(now.getTime() - KEEP_EXPIRED_MS) }],
-    limit: CLEANUP_BATCH,
-  });
-  for (const doc of old) await db.deleteDoc(doc.path);
-  return old.length;
+  let deleted = 0;
+  for (const collection of ["delivery_quotes", "delivery_location_links"]) {
+    const old = await db.runQuery(collection, {
+      where: [{ field: "expiresAt", op: "<", value: new Date(now.getTime() - KEEP_EXPIRED_MS) }],
+      limit: CLEANUP_BATCH,
+    });
+    for (const doc of old) await db.deleteDoc(doc.path);
+    deleted += old.length;
+  }
+  return deleted;
 }

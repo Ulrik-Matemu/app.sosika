@@ -27,6 +27,8 @@ export interface DeliveryConfig {
   dailyRequestLimit: number;
   mode: DeliveryMode;
   maxValueTzs: number;
+  /** The rider interest form has its own switch: it works while the mode is OFF. */
+  riderInterestOpen: boolean;
   pricing: PricingConfig;
   towns: Town[];
   warnings: string[];
@@ -43,6 +45,7 @@ export async function loadDeliveryConfig(db: Pick<FirestoreClient, "getDoc">): P
     // Missing document, missing field or a typo all mean OFF.
     mode: settings?.mode === "LIVE" || settings?.mode === "INTEREST_ONLY" ? settings.mode : "OFF",
     maxValueTzs: typeof max === "number" && Number.isInteger(max) && max > 0 ? max : DEFAULT_MAX_VALUE_TZS,
+    riderInterestOpen: settings?.riderInterestOpen === true,
     pricing,
     towns: parseTowns(towns),
     warnings,
