@@ -20,7 +20,7 @@ import { deliveryRoutes } from "./routes/delivery";
 import { locationLinkRoutes } from "./routes/locationLinks";
 import { riderInterestRoutes } from "./routes/riderInterest";
 import { sweepOrders } from "./scheduled/sweepOrders";
-import { cleanupDeliveries } from "./scheduled/cleanupDeliveries";
+import { cleanupDeliveries, deleteOldInterest } from "./scheduled/cleanupDeliveries";
 import { rebuildDay, rollupYesterday } from "./scheduled/rollupMetrics";
 import { dbFor } from "./lib/db";
 import { eatDay } from "./lib/metrics";
@@ -121,6 +121,18 @@ export default {
             async (e) => {
               console.error("[cleanupDeliveries] failed:", e);
               await recordError(env, "delivery_cleanup");
+            }
+          )
+        );
+      }
+      // Twelve-month retention: hourly, on a minute the cleanup above doesn't use.
+      if (now.getUTCMinutes() === 17) {
+        ctx.waitUntil(
+          deleteOldInterest(env, now).then(
+            () => undefined,
+            async (e) => {
+              console.error("[deleteOldInterest] failed:", e);
+              await recordError(env, "delivery_retention");
             }
           )
         );

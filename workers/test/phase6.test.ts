@@ -38,7 +38,7 @@ vi.mock("../src/lib/verifyIdToken", () => ({
 
 import worker from "../src/index";
 import { DELIVERY_ERRORS } from "../src/lib/deliveryErrors";
-import { cleanupDeliveries } from "../src/scheduled/cleanupDeliveries";
+import { cleanupDeliveries, deleteOldInterest } from "../src/scheduled/cleanupDeliveries";
 
 const env = { FIREBASE_PROJECT_ID: "demo", TURNSTILE_SECRET: "s" } as unknown as Env;
 const NOW = new Date("2026-12-10T09:00:00Z");
@@ -215,6 +215,40 @@ describe("language", () => {
     expect(r.body.error).toBe("quote-not-found");
     expect(Object.keys(DELIVERY_ERRORS)).toContain(r.body.error);
     expect((await order({ sender: { phone: "1" } })).body).toMatchObject({ error: "phone-invalid", field: "sender" });
+  });
+});
+
+describe("twelve-month retention", () => {
+  const old = "2025-12-10T08:59:00.000Z";
+  const kept = "2025-12-10T09:01:00.000Z";
+
+  it("deletes old interest of every kind, and nothing newer", async () => {
+    for (const [name, at] of [["old", old], ["kept", kept]]) {
+      merge(`rider_interest/${name}`, { createdAt: "2024-01-01T00:00:00.000Z", updatedAt: at });
+      merge(`delivery_interest/${name}`, { createdAt: at });
+      merge(`deliveries/${name}`, { status: "interest", createdAt: at });
+      merge(`delivery_events/${name}_created`, { deliveryId: name });
+    }
+    expect(await deleteOldInterest(env, NOW)).toBe(3);
+    for (const c of ["rider_interest", "delivery_interest", "deliveries", "delivery_events"]) {
+      expect(under(c).map((d) => d.id.replace("_created", ""))).toEqual(["kept"]);
+    }
+  });
+
+  it("never touches a real delivery, however old", async () => {
+    for (const status of ["requested", "delivered", "cancelled", "failed"]) {
+      merge(`deliveries/${status}`, { status, createdAt: "2020-01-01T00:00:00.000Z" });
+      merge(`delivery_events/${status}_created`, { deliveryId: status });
+    }
+    expect(await deleteOldInterest(env, NOW)).toBe(0);
+    expect(under("deliveries")).toHaveLength(4);
+    expect(under("delivery_events")).toHaveLength(4);
+  });
+
+  it("works in small batches", async () => {
+    for (let i = 0; i < 8; i++) merge(`delivery_interest/${i}`, { createdAt: old });
+    expect(await deleteOldInterest(env, NOW)).toBe(5);
+    expect(await deleteOldInterest(env, NOW)).toBe(3);
   });
 });
 

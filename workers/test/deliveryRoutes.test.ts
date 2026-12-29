@@ -343,8 +343,8 @@ describe("quote cleanup", () => {
   });
 
   it("takes a small batch at a time", async () => {
-    for (let i = 0; i < 25; i++) merge(`delivery_quotes/q${i}`, { expiresAt: "2026-12-01T00:00:00.000Z" });
-    expect(await cleanupDeliveries(env, NOW)).toBe(20);
+    for (let i = 0; i < 15; i++) merge(`delivery_quotes/q${i}`, { expiresAt: "2026-12-01T00:00:00.000Z" });
+    expect(await cleanupDeliveries(env, NOW)).toBe(10);
     expect(await cleanupDeliveries(env, NOW)).toBe(5);
   });
 });
