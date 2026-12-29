@@ -637,3 +637,25 @@ describe("admin roles and two-step verification (admin/c7-levers)", () => {
     await assertFails(updateDoc(doc(as("c2", { adminRole: "owner" }), "system_settings/global"), { "delivery.pricePerKm": 1 }));
   });
 });
+
+describe("item delivery: every collection is closed to every browser (phase 5)", () => {
+  const COLLECTIONS = ["deliveries", "delivery_quotes", "delivery_events", "delivery_secrets", "delivery_links", "delivery_interest", "delivery_rate"];
+  const clients = [
+    ["a guest", anon],
+    ["a signed-in customer", () => as("customerUid", { phone_number: "+255712345678" })],
+    ["a rider", () => as("riderUid")],
+    ["an owner admin", admin],
+  ];
+
+  for (const name of COLLECTIONS) {
+    it.each(clients)(`%s can't read, list, create, change or delete ${name}`, async (_who, client) => {
+      await seed({ [`${name}/x`]: { phone: "255712345678", sender: { phone: "255712345678" } } });
+      const db = client();
+      await assertFails(getDoc(doc(db, name, "x")));
+      await assertFails(getDocs(collection(db, name)));
+      await assertFails(setDoc(doc(db, name, "new"), { status: "requested" }));
+      await assertFails(updateDoc(doc(db, name, "x"), { fee: 0 }));
+      await assertFails(deleteDoc(doc(db, name, "x")));
+    });
+  }
+});

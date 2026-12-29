@@ -16,6 +16,7 @@ import { customerReadRoutes } from "./routes/customerReads";
 import { vendorLinkRoutes } from "./routes/vendorLinks";
 import { smsWebhookRoutes } from "./routes/smsWebhook";
 import { adminRoutes } from "./routes/admin";
+import { deliveryRoutes } from "./routes/delivery";
 import { sweepOrders } from "./scheduled/sweepOrders";
 import { rebuildDay, rollupYesterday } from "./scheduled/rollupMetrics";
 import { dbFor } from "./lib/db";
@@ -37,6 +38,10 @@ app.use("/orderDeliveryCode", rateLimit("RL_NOTIFY", "code"));
 app.use("/sendDeliveryCodeSms", rateLimit("RL_NOTIFY", "codesms"));
 app.use("/walletTransactions", rateLimit("RL_NOTIFY", "reads"));
 app.use("/photoSubmissionStatus", rateLimit("RL_NOTIFY", "reads"));
+// Item delivery: open to people without an account (routes/delivery.ts).
+app.use("/delivery/quote", rateLimit("RL_EXPENSIVE", "dquote"));
+app.use("/delivery/request", rateLimit("RL_NOTIFY", "drequest"));
+app.use("/delivery/interest", rateLimit("RL_NOTIFY", "dinterest"));
 // Vendor link page: requests arrive through the Netlify proxy, so the client
 // IP isn't reliable; key the brake on the token instead.
 // The admin console: per-IP brake on top of the admin-claim check, in case a
@@ -73,6 +78,7 @@ app.route("/", orderNotificationRoutes);
 app.route("/", customerReadRoutes);
 app.route("/", vendorLinkRoutes);
 app.route("/", smsWebhookRoutes);
+app.route("/", deliveryRoutes);
 app.route("/", adminRoutes);
 
 // Not exported: every export of the entry module is treated as a Worker

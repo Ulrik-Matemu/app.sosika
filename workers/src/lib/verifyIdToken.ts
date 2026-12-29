@@ -15,6 +15,8 @@ export interface VerifiedUser {
   uid: string;
   admin: boolean;
   email?: string;
+  /** E.164, only on sessions signed in by phone. */
+  phone?: string;
   /** Set when an admin is logged in as this user: the admin's uid. Never true for `admin`. */
   imp?: string;
   /** The admin's email, for the audit log. */
@@ -86,6 +88,7 @@ export async function verifyFirebaseIdToken(idToken: string, projectId: string, 
     ...(mfaMissing ? { mfaMissing: true } : {}),
     ...(secondFactor ? { secondFactor: true } : {}),
     email: typeof payload.email === "string" ? payload.email : undefined,
+    ...(typeof payload.phone_number === "string" ? { phone: payload.phone_number } : {}),
     ...(imp ? { imp, ...(typeof payload.impEmail === "string" ? { impEmail: payload.impEmail } : {}) } : {}),
   };
 }

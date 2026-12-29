@@ -17,6 +17,12 @@ export interface Env {
   POSTHOG_PROJECT_ID?: string;
   /** PostHog app host for the query API: https://us.posthog.com or https://eu.posthog.com. */
   POSTHOG_HOST?: string;
+  /** Cloudflare Turnstile secret. Without it the delivery forms refuse everything. */
+  TURNSTILE_SECRET?: string;
+  /** PostHog project API key for server events (lib/posthogCapture.ts). Empty = none sent. */
+  POSTHOG_PROJECT_KEY?: string;
+  /** PostHog ingestion host, if not https://us.i.posthog.com. */
+  POSTHOG_INGEST_HOST?: string;
   PLAY_SERVICE_ACCOUNT_KEY: string;
   FIRESTORE_SERVICE_ACCOUNT_KEY: string;
   /** Comma-separated CORS allowlist; empty = any origin. See lib/cors.ts. */

@@ -41,6 +41,7 @@ import { failedPrecondition, notFound } from "../lib/errors";
 import { registerSmsAdminRoutes } from "./adminSms";
 import { registerAccountRoutes } from "./adminAccounts";
 import { registerRiderAdminRoutes } from "./adminRiders";
+import { registerDeliveryAdminRoutes } from "./adminDelivery";
 import { registerActivityRoutes } from "./adminActivity";
 import { registerSecurityRoutes } from "./adminSecurity";
 import { lookupUser, manageableUser, revokeUserSessions, setUserDisabled, UID_RE } from "../lib/authAdmin";
@@ -51,6 +52,7 @@ adminRoutes.use("/admin/*", requireAuth, requireAdmin, enforceRole);
 registerSmsAdminRoutes(adminRoutes);
 registerAccountRoutes(adminRoutes);
 registerRiderAdminRoutes(adminRoutes);
+registerDeliveryAdminRoutes(adminRoutes);
 registerActivityRoutes(adminRoutes);
 registerSecurityRoutes(adminRoutes);
 

@@ -67,6 +67,10 @@ simple = { limit = 20, period = 60 }
 #   POSTHOG_PERSONAL_API_KEY   (PostHog -> Settings -> Personal API keys,
 #                        scope: query read, this project only)
 #   PLAY_SERVICE_ACCOUNT_KEY
+#   TURNSTILE_SECRET     (Cloudflare -> Turnstile; item delivery refuses public
+#                        requests without it. Dev test key:
+#                        1x0000000000000000000000000000000AA)
+#   POSTHOG_PROJECT_KEY  (optional; server-side delivery events)
 #   FIRESTORE_SERVICE_ACCOUNT_KEY
 # For the dev env: `wrangler secret put <NAME> --env dev`, with a sosika-dev
 # service account. Locally, `wrangler dev --env dev` reads workers/.dev.vars

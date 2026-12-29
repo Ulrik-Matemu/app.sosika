@@ -771,5 +771,18 @@ service cloud.firestore {
     match /riderTokens/{tokenId} {
       allow read, write: if isSignedIn() && request.resource.data.uid == request.auth.uid;
     }
+
+    // -----------------------------
+    // Item delivery
+    // -----------------------------
+    // Server only (workers/src/routes/delivery.ts): no browser reads or writes
+    // any of these, admins included. They hold phones, places and PINs.
+    match /deliveries/{id} { allow read, write: if false; }
+    match /delivery_quotes/{id} { allow read, write: if false; }
+    match /delivery_events/{id} { allow read, write: if false; }
+    match /delivery_secrets/{id} { allow read, write: if false; }
+    match /delivery_links/{token} { allow read, write: if false; }
+    match /delivery_interest/{id} { allow read, write: if false; }
+    match /delivery_rate/{id} { allow read, write: if false; }
   }
 }

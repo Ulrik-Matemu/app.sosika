@@ -40,6 +40,7 @@ export const ROUTE_MIN_ROLE: Record<string, AdminRole> = {
   "/admin/activity/overview": "viewer",
   "/admin/riders/documents": "viewer", // revealing the NIDA number needs support (checked in the route)
   "/admin/security/requireMfa": "viewer", // your own account only
+  "/admin/delivery/pricing-status": "viewer",
   // day-to-day support
   "/admin/resendVendorSms": "support",
   "/admin/users/setDisabled": "support",

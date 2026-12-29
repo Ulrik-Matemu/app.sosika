@@ -125,6 +125,15 @@ writes.push([
   },
 ]);
 
+// Item delivery: seeded OFF. Arusha is open with a placeholder petrol price for
+// this month; in production the owner enters the real one from the EWURA notice.
+const month = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 7);
+writes.push(["system_settings/delivery", { mode: "OFF" }]);
+writes.push([
+  "system_settings/delivery_towns",
+  { towns: { arusha: { name: "Arusha", region: "Arusha", centre: ARUSHA, radiusKm: 10, status: "open", fuel: { [month]: 3700 } } } },
+]);
+
 const files = readdirSync(vendorsDir).filter((f) => f.endsWith(".json")).sort();
 files.forEach((file, i) => {
   const slug = basename(file, ".json");
