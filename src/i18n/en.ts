@@ -150,7 +150,6 @@ const en = {
     mediumHint: "Fits a rider box",
     pickupLandmark: "Pickup landmark",
     dropoffLandmark: "Drop-off landmark",
-    landmarkExample: "Gate colour, nearby shop",
     yourPhone: "Your phone",
     theirPhone: "Receiver's phone",
     payer: "Who pays the rider?",

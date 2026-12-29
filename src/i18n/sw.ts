@@ -152,7 +152,6 @@ const sw: Dictionary = {
     mediumHint: "Unaingia kwenye boksi la dereva",
     pickupLandmark: "Alama ya pa kuchukulia",
     dropoffLandmark: "Alama ya pa kupeleka",
-    landmarkExample: "Rangi ya geti, duka la karibu",
     yourPhone: "Namba yako ya simu", // design
     theirPhone: "Namba ya mpokeaji",
     payer: "Nani analipa dereva?",

@@ -119,7 +119,7 @@ export default function DetailsPage({ t, lang, onToggle, config }: { t: Dictiona
   const landmark = (key: "pickupLandmark" | "dropoffLandmark", label: string, place: string) => (
     <div className="mt-2">
       <p className="text-[0.875rem] font-bold break-words">{place}</p>
-      <Field label={label} hideLabel placeholder={`${label}: ${t.details.landmarkExample}`} maxLength={120} value={draft[key]} onChange={(e) => update({ [key]: e.target.value })} />
+      <Field label={label} hideLabel placeholder={label} maxLength={120} value={draft[key]} onChange={(e) => update({ [key]: e.target.value })} />
     </div>
   );
 
