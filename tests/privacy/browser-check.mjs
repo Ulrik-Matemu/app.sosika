@@ -35,6 +35,7 @@ const CANARIES = {
   "query string": /qs_canary/,
   "url fragment": /hash_canary/,
   "order id": /OrderCanary123|SHRT5/,
+  "receiver link token": /c0ffee00c0ffee|LinkCanary/i,
 };
 
 Object.assign(process.env, {
@@ -146,6 +147,12 @@ async function main() {
   };
 
   const origin = `http://localhost:${PORT}`;
+  // A receiver opens their link first: the automatic page view and, after they
+  // move on, the referrer and "first page seen" must not carry the token.
+  await s("Page.navigate", { url: `${origin}/l/c0ffee00c0ffee00c0ffee00c0ffee00` });
+  await sleep(6000);
+  await run(`history.pushState({}, "", "/recipes"); dispatchEvent(new PopStateEvent("popstate"));`).catch(() => {});
+  await sleep(1500);
   await s("Page.navigate", { url: `${origin}/?utm_source=piicheck&utm_campaign=spring&phone=0712000111&q=qs_canary&lat=-3.3869123#hash_canary` });
   await sleep(6000);
 
@@ -192,6 +199,11 @@ async function main() {
   await run(`history.pushState({}, "", "/settings?address=Canary%20Street%2042#hash_canary"); dispatchEvent(new PopStateEvent("popstate"));`);
   await probe("probe_settings");
   await sleep(6000);
+  // A receiver link reached inside the app, with events fired while on it.
+  await run(`history.pushState({}, "", "/l/LinkCanary000000000000"); dispatchEvent(new PopStateEvent("popstate"));`);
+  await probe("probe_link");
+  await run(`(async () => { const { default: posthog } = await import("/src/lib/posthog.ts"); posthog.capture("probe_on_link"); })()`);
+  await sleep(2000);
   // A staff screen: Google Analytics must stay silent about it.
   await run(`history.pushState({}, "", "/admin/customers"); dispatchEvent(new PopStateEvent("popstate"));`);
   await sleep(1500);
@@ -257,6 +269,8 @@ for (const [what, ok] of [
   ["posthog: order page reported as /track/:id", all("posthog").includes("/track/:id")],
   ["posthog: utm_source", all("posthog").includes(`"utm_source":"piicheck"`)],
 ]) if (!ok) missing.push(what);
+if (googlePages.some((u) => /\/l(\/|$)/.test(new URL(u).pathname))) found.set("google: receiver link tracked", "a page_location under /l");
+if (all("google").includes("en=probe_link") || all("posthog").includes("probe_on_link")) found.set("an event was sent from a receiver link page", "probe");
 if (googlePages.some((u) => u.includes("/admin"))) found.set("google: staff screen tracked", "a page_location under /admin");
 
 const count = (to) => hits.filter((h) => h.to === to).length;

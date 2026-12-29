@@ -117,3 +117,18 @@ test("no customer link puts data in its address", () => {
     .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/href=\{(get\w*Url\(|`(tel|mailto):\$\{(order|phone)|`https:\/\/wa\.me\/[^`]*\?text=\$\{)/g)].map((m) => `${f}: ${m[0]}`));
   assert.deepEqual(bad, []);
 });
+
+test("a receiver link's token is never kept", () => {
+  const token = "c0ffee00c0ffee00c0ffee00c0ffee00";
+  const out = JSON.stringify(
+    scrub({
+      $current_url: `https://app.sosika.co.tz/l/${token}`,
+      $referrer: `https://app.sosika.co.tz/l/${token}?x=1`,
+      $pathname: `/l/${token}`,
+      message: `failed on /l/${token}`,
+      record: `delivery_location_links/${token}`,
+    })
+  );
+  assert.ok(!out.includes(token), out);
+  assert.match(out, /\/l\/:id/);
+});

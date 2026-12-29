@@ -55,6 +55,10 @@ import PreferencesSync from "./components/PreferencesSync";
 const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
 // "Log in as" landing page (admin console -> a user's account in a new tab).
 const ImpersonatePage = lazy(() => import("./pages/ImpersonatePage"));
+// Item delivery: downloaded only when opened.
+const RidePage = lazy(() => import("./pages/send/RidePage"));
+
+const later = (page: React.ReactNode) => <Suspense fallback={<div className="min-h-screen bg-ground" />}>{page}</Suspense>;
 
 function AnimatedRoutes() {
   const location = useLocation();
@@ -85,11 +89,13 @@ function AnimatedRoutes() {
         <Routes location={location} key={location.pathname}>
           <Route path="/" element={<MoodSelection />} />
           <Route path="/mood" element={<MoodSelection />} />
-          <Route path="/mood/location" element={<LocationSelection />} />
+          {/* Google Maps is loaded by the screens that use it, not by every page. */}
+          <Route path="/mood/location" element={<MapProvider><LocationSelection /></MapProvider>} />
           <Route path="/mood/results" element={<ResultsPage />} />
           <Route path="/search" element={<SearchPage />} />
+          <Route path="/ride" element={later(<RidePage />)} />
           <Route path="/vendor/:vendorId/menu" element={<VendorMenuPage />} />
-          <Route path="/vendor-onboarding" element={<VendorOnboarding />} />
+          <Route path="/vendor-onboarding" element={<MapProvider><VendorOnboarding /></MapProvider>} />
           <Route path="/vendor-auth" element={<VendorAuthPortal />} />
           <Route path="/orders" element={<OrdersPage />} />
       <Route path="/settings" element={<SettingsPage />} />
@@ -106,7 +112,7 @@ function AnimatedRoutes() {
 
           {/* Protected Vendor Routes */}
           <Route element={<VendorAuthGuard />}>
-            <Route path="/vendor-dashboard" element={<VendorDashboard />} />
+            <Route path="/vendor-dashboard" element={<MapProvider><VendorDashboard /></MapProvider>} />
           </Route>
         </Routes>
       </PageWrapper>
@@ -141,7 +147,6 @@ function App() {
       <ImpersonationBanner />
       <NotificationHandler />
       <HelmetProvider>
-        <MapProvider>
           <CartProvider>
             <AuthProvider>
               <OrdersProvider>
@@ -157,7 +162,6 @@ function App() {
             </OrdersProvider>
             </AuthProvider>
           </CartProvider>
-        </MapProvider>
       </HelmetProvider>
     </>
   );

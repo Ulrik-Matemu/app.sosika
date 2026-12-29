@@ -10,6 +10,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test:privacy": "node --test tests/privacy/*.test.ts",
+    "test:delivery": "node --test tests/delivery/*.test.ts",
+    "test:screens": "node tests/screens/walk.mjs",
     "test:privacy:browser": "node tests/privacy/browser-check.mjs",
     "preview": "vite preview",
     "predeploy": "npm run build",

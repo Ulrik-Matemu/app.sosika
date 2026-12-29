@@ -19,8 +19,8 @@ const COORDINATES = /-?\d{1,2}\.\d{4,}\s*(?:,|%2C)\s*-?\d{1,3}\.\d{4,}/gi;
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'<>)\]]+/g;
 // A record's id in a path ("/track/abc", "orders/abc"): whoever has it can open the record.
 // The look-ahead leaves source file names in stack traces alone.
-const RECORD_PATH = /\/(track|v|t)\/[A-Za-z0-9_-]+(?![A-Za-z0-9_.-])/g;
-const RECORD_DOC = /\b(orders|order_secrets|order_events|order_notifications|vendor_links|deliveries|delivery_quotes)\/[A-Za-z0-9_-]{12,}(?![A-Za-z0-9_-]|\.[a-z])/g;
+const RECORD_PATH = /\/(track|v|t|l)\/[A-Za-z0-9_-]+(?![A-Za-z0-9_.-])/g;
+const RECORD_DOC = /\b(orders|order_secrets|order_events|order_notifications|vendor_links|deliveries|delivery_quotes|delivery_location_links)\/[A-Za-z0-9_-]{12,}(?![A-Za-z0-9_-]|\.[a-z])/g;
 const REDACTED = "[redacted]";
 
 const redact = (s: string) =>
@@ -30,7 +30,7 @@ const redact = (s: string) =>
 export const randomRef = () => Math.random().toString(36).slice(2, 12);
 
 /** An order id or link token in the path opens the record, so it is personal data too. */
-export const cleanPath = (path: string) => redact(path.replace(/^\/(track|v|t)\/[^/]+/, "/$1/:id"));
+export const cleanPath = (path: string) => redact(path.replace(/^\/(track|v|t|l)\/[^/]+/, "/$1/:id"));
 
 export function cleanUrl(value: string): string {
   let url: URL;

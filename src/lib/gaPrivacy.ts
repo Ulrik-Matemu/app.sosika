@@ -1,14 +1,14 @@
 /**
  * Google Analytics reads the address bar by itself, on every event. This gives it
  * a cleaned address instead, and switches it off on staff screens, which list
- * customers' phones and map links.
+ * customers' phones and map links, and on receiver links (/l/), whose address is a key.
  *
  * Must run BEFORE getAnalytics(): the values have to be queued ahead of Google's
  * own setup, and our history hook has to run before Google's.
  */
 import { cleanUrl } from "./analyticsPrivacy";
 
-const STAFF_PATHS = /^\/(admin|vendor-dashboard|impersonate)(\/|$)/;
+const SILENT_PATHS = /^\/(admin|vendor-dashboard|impersonate|l)(\/|$)/;
 
 type Win = Window & { dataLayer?: unknown[] } & Record<string, unknown>;
 
@@ -24,7 +24,7 @@ export function installGaPrivacy(measurementId: string | undefined): void {
 
   let current = "";
   const update = () => {
-    if (measurementId) w[`ga-disable-${measurementId}`] = STAFF_PATHS.test(window.location.pathname);
+    if (measurementId) w[`ga-disable-${measurementId}`] = SILENT_PATHS.test(window.location.pathname);
     const next = cleanUrl(window.location.href);
     if (next === current) return;
     gtag("set", { page_location: next, page_referrer: current || (document.referrer ? cleanUrl(document.referrer) : "") });

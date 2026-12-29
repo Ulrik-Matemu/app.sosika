@@ -6,7 +6,8 @@ let initialized = false
 
 // Admin and the vendor link pages aren't customer traffic: keep them out of
 // the web analytics the admin console reads back (workers/src/lib/posthogQuery.ts).
-const EXCLUDED_PATHS = /^\/(admin|impersonate|v|t)(\/|$)/
+// /l/ is a receiver's private link: nothing about that page is recorded.
+const EXCLUDED_PATHS = /^\/(admin|impersonate|v|t|l)(\/|$)/
 
 export function initPostHog() {
   if (initialized) return

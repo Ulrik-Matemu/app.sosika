@@ -21,13 +21,16 @@ export default defineConfig({
       manifest: false,
       workbox: {
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // The item-delivery screens and their words are fetched when opened,
+        // not downloaded in the background for every food customer.
+        globIgnores: ["**/RidePage-*", "**/SendFlow-*", "**/ReceiverPage-*", "**/delivery-*", "**/en-*", "**/sw-*"],
         // /v/* are vendor order pages served by the Worker through Netlify's
         // proxy (public/_redirects). The service worker must not answer them
         // with the SPA shell or cache them.
         navigateFallbackDenylist: [/^\/v\//],
         runtimeCaching: [
           {
-            urlPattern: ({ request, url }) => request.destination === "document" && !url.pathname.startsWith("/v/"),
+            urlPattern: ({ request, url }) => request.destination === "document" && !url.pathname.startsWith("/v/") && !url.pathname.startsWith("/l/"),
             handler: "NetworkFirst",
             options: {
               cacheName: "html-cache",

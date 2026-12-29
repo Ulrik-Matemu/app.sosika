@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useMood } from "../../hooks/useMood";
 import { useDropCountdown } from "../../hooks/useDropCountdown";
@@ -8,6 +8,8 @@ import posthog from "./../../lib/posthog";
 import { Search, Settings as SettingsIcon } from "lucide-react";
 import DropCard from "../../components/my-components/DropCard";
 import Navbar from "../../components/my-components/navbar";
+import { useConfig } from "../../lib/delivery/useConfig";
+import { useI18n } from "../../lib/delivery/useI18n";
 
 const allMealTypes = [
   { name: "Breakfast", icon: "/icons/categories/breakfast.png", timeRange: [5, 11] as const },
@@ -41,6 +43,10 @@ export default function MoodSelection() {
   const dropCountdown = useDropCountdown();
   const { locations } = useLocationStorage();
   const currentLocationLabel = locations[0]?.address?.split(",")[0]?.trim() || "Set location";
+
+  // Item delivery. Until the config is read, and whenever it can't be, nothing here changes.
+  const { config } = useConfig();
+  const { t } = useI18n(!!config?.riderForm);
 
   const currentMealType = useMemo(() => getMealTypeByTime(), []);
 
@@ -231,6 +237,13 @@ export default function MoodSelection() {
           Your next favorite meal is just a tap away.{" "}
           <a className="underline font-semibold" href="/vendor-onboarding">Sell on Sosika</a>
         </motion.p>
+        {t && config?.riderForm && (
+          <p className="text-center mt-1">
+            <Link to="/ride" className="inline-flex items-center min-h-[2.75rem] px-3 text-xs underline font-semibold text-content-secondary">
+              {t.home.ride}
+            </Link>
+          </p>
+        )}
       </motion.div>
 
       <Navbar />

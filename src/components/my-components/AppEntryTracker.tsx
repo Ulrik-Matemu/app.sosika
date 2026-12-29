@@ -37,8 +37,8 @@ export default function AppEntryTracker() {
         const now = Date.now();
         const cutoff = new Date('2026-07-22T00:00:00+03:00').getTime();
 
-        // Customer announcement: not for the admin console or vendor pages.
-        const staffPage = /^\/(admin|vendor-dashboard|vendor-auth|v)(\/|$)/.test(window.location.pathname);
+        // Customer announcement: not for the admin console, vendor pages or item delivery.
+        const staffPage = /^\/(admin|vendor-dashboard|vendor-auth|v|l|send|ride)(\/|$)/.test(window.location.pathname);
         if (now >= cutoff && !staffPage) {
             const hasBeenNotified = localStorage.getItem('sosika_free_delivery_restored_notified');
             if (hasBeenNotified !== 'true') {
