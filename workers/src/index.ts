@@ -18,6 +18,7 @@ import { smsWebhookRoutes } from "./routes/smsWebhook";
 import { adminRoutes } from "./routes/admin";
 import { deliveryRoutes } from "./routes/delivery";
 import { sweepOrders } from "./scheduled/sweepOrders";
+import { cleanupDeliveries } from "./scheduled/cleanupDeliveries";
 import { rebuildDay, rollupYesterday } from "./scheduled/rollupMetrics";
 import { dbFor } from "./lib/db";
 import { eatDay } from "./lib/metrics";
@@ -103,6 +104,17 @@ export default {
             await recordError(env, "sweep");
           })
       );
+      if (now.getUTCMinutes() % 5 === 0) {
+        ctx.waitUntil(
+          cleanupDeliveries(env, now).then(
+            () => undefined,
+            async (e) => {
+              console.error("[cleanupDeliveries] failed:", e);
+              await recordError(env, "delivery_cleanup");
+            }
+          )
+        );
+      }
       // 00:10 EAT (21:10 UTC): finalise yesterday's metrics, check SMS credit.
       if (isNightly(now)) {
         ctx.waitUntil(

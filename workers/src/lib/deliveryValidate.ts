@@ -60,7 +60,8 @@ export function parseKey(v: unknown): string {
 /** Anything about price or place comes from the quote. A request that sends it is refused. */
 const QUOTE_ONLY_FIELDS = ["fee", "price", "sosikaFee", "riderFee", "pricing", "distanceKm", "roadKm", "townId", "status"];
 
-export function parseRequest(body: Body, maxValueTzs: number) {
+/** `live` false (INTEREST_ONLY): nothing gets delivered, so the receiver's details are neither needed nor kept. */
+export function parseRequest(body: Body, maxValueTzs: number, live: boolean) {
   const sent = QUOTE_ONLY_FIELDS.filter((f) => f in body);
   for (const side of ["pickup", "dropoff"]) {
     const extra = body[side] === undefined ? [] : Object.keys(object(body[side], side)).filter((k) => k !== "landmark");
@@ -82,7 +83,7 @@ export function parseRequest(body: Body, maxValueTzs: number) {
     quoteId: body.quoteId,
     idempotencyKey: parseKey(body.idempotencyKey),
     sender: parsePerson(body.sender, "Sender"),
-    receiver: parsePerson(body.receiver, "Receiver"),
+    receiver: live ? parsePerson(body.receiver, "Receiver") : null,
     item: {
       type: oneOf(item.type, ITEM_TYPES, "Item type"),
       size: oneOf(item.size, ITEM_SIZES, "Item size"),

@@ -639,7 +639,7 @@ describe("admin roles and two-step verification (admin/c7-levers)", () => {
 });
 
 describe("item delivery: every collection is closed to every browser (phase 5)", () => {
-  const COLLECTIONS = ["deliveries", "delivery_quotes", "delivery_events", "delivery_secrets", "delivery_links", "delivery_interest", "delivery_rate"];
+  const COLLECTIONS = ["deliveries", "delivery_quotes", "delivery_events", "delivery_secrets", "delivery_links", "delivery_interest", "delivery_rate", "delivery_trusted"];
   const clients = [
     ["a guest", anon],
     ["a signed-in customer", () => as("customerUid", { phone_number: "+255712345678" })],

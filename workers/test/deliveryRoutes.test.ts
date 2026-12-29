@@ -14,6 +14,13 @@ const fakeDb = {
     merge(`${c}/${id}`, d);
     return id;
   },
+  deleteDoc: async (p: string) => void store.delete(p),
+  // Only what the cleanup asks for: `field < date`, with a limit.
+  runQuery: async (c: string, o: { where: { field: string; value: Date }[]; limit: number }) =>
+    [...store.entries()]
+      .filter(([p, d]) => p.startsWith(`${c}/`) && String(d[o.where[0].field]) < o.where[0].value.toISOString())
+      .slice(0, o.limit)
+      .map(([path, data]) => ({ path, id: path.split("/")[1], data })),
   runTransaction: async <T>(fn: (tx: { get(p: string): Promise<Doc | null>; set(p: string, d: Doc): void }) => Promise<T>) => {
     const writes: [string, Doc][] = [];
     const result = await fn({ get: fakeDb.getDoc, set: (p, d) => writes.push([p, d]) });
@@ -32,6 +39,7 @@ vi.mock("../src/lib/verifyIdToken", () => ({
 }));
 
 import worker from "../src/index";
+import { cleanupDeliveries } from "../src/scheduled/cleanupDeliveries";
 
 const env = { FIREBASE_PROJECT_ID: "demo", TURNSTILE_SECRET: "s" } as unknown as Env;
 
@@ -246,7 +254,7 @@ describe("request", () => {
   it("checks value, size, phones, the banned-items box and the bot check", async () => {
     const id = await quoted();
     const item = { type: "parcel", size: "small", declaredValue: 200_001 };
-    for (const patch of [{ item }, { item: { ...item, declaredValue: 10.5 } }, { item: { ...item, declaredValue: 1, size: "huge" } }, { acceptedBannedItems: false }, { receiver: { phone: "12345" } }, { feePayer: "nobody" }, { idempotencyKey: "short" }]) {
+    for (const patch of [{ item }, { item: { ...item, declaredValue: 10.5 } }, { item: { ...item, declaredValue: 1, size: "huge" } }, { acceptedBannedItems: false }, { sender: { phone: "12345" } }, { feePayer: "nobody" }, { idempotencyKey: "short" }]) {
       expect((await post("/delivery/request", order(id, patch))).status).toBe(400);
     }
     botCheckPasses = false;
@@ -255,11 +263,55 @@ describe("request", () => {
     expect(docs("deliveries")).toHaveLength(0);
   });
 
-  it("caps one phone at five a day", async () => {
-    const send = async (n: number) => post("/delivery/request", order(await quoted(), { idempotencyKey: `key-000000000000000${n}` }));
-    for (let n = 1; n <= 5; n++) expect((await send(n)).status).toBe(200);
-    expect((await send(6)).status).toBe(429);
-    expect(docs("deliveries")).toHaveLength(5);
+  let sent = 0;
+  const send = async (patch: Doc = {}) => post("/delivery/request", order(await quoted(), { idempotencyKey: `key-${String(++sent).padStart(16, "0")}`, ...patch }));
+  const sendTimes = async (n: number) => {
+    for (let i = 0; i < n; i++) expect((await send()).status).toBe(200);
+  };
+
+  it("caps one phone at five a day unless the owner says otherwise", async () => {
+    await sendTimes(5);
+    expect((await send()).status).toBe(429);
+    merge("system_settings/delivery", { dailyRequestLimit: 7 });
+    await sendTimes(2);
+    expect((await send()).status).toBe(429);
+  });
+
+  it.each([0, 51, 2.5, "9"])("ignores a daily limit of %j", async (dailyRequestLimit) => {
+    merge("system_settings/delivery", { dailyRequestLimit });
+    await sendTimes(5);
+    expect((await send()).status).toBe(429);
+  });
+
+  it("gives a trusted number its own limit, and nobody else", async () => {
+    merge("delivery_trusted/255712345678", { dailyLimit: 8 });
+    await sendTimes(8);
+    expect((await send()).status).toBe(429);
+    merge("delivery_trusted/255712345678", { dailyLimit: null });
+    await sendTimes(1); // listed without a number: the trusted default
+    store.delete("delivery_trusted/255712345678");
+    expect((await send()).status).toBe(429);
+    expect((await send({ sender: { phone: "0765111222" } })).status).toBe(200);
+  });
+
+  it("starts a new day at midnight in Tanzania, not UTC", async () => {
+    vi.setSystemTime(new Date("2026-12-10T20:30:00Z"));
+    await sendTimes(5);
+    expect((await send()).status).toBe(429);
+    vi.setSystemTime(new Date("2026-12-10T21:01:00Z"));
+    expect((await send()).status).toBe(200);
+  });
+
+  it("keeps nothing about the receiver while only collecting interest", async () => {
+    for (const receiver of [undefined, { name: "Juma", phone: "0754000111" }, { phone: "junk" }]) {
+      expect((await send({ receiver })).status).toBe(200);
+    }
+    for (const d of docs("deliveries")) expect(d).not.toHaveProperty("receiver");
+    expect(JSON.stringify(docs("deliveries"))).not.toMatch(/Juma|754000111/);
+    setMode("LIVE");
+    signedIn = { uid: "u", phone: "+255712345678" };
+    const live = await post("/delivery/request", order(await quoted(), { idempotencyKey: "key-live-000000000", receiver: undefined }), { Authorization: "Bearer t" });
+    expect(live.status).toBe(400);
   });
 
   it("sends an analytics event with no personal data or ids", async () => {
@@ -275,6 +327,25 @@ describe("request", () => {
     for (const secret of ["712345678", "754000111", "Asha", "Juma", "Blue gate", "-3.37", id, String(docs("deliveries")[0].code)]) {
       expect(bodies[0]).not.toContain(secret);
     }
+  });
+});
+
+describe("quote cleanup", () => {
+  it("deletes quotes a day after they expire, used or not, and keeps the delivery's copy", async () => {
+    const used = await quoted();
+    await post("/delivery/request", order(used));
+    await quote();
+    const later = (hours: number) => new Date(NOW.getTime() + 15 * 60_000 + hours * 3600_000);
+    expect(await cleanupDeliveries(env, later(23.9))).toBe(0);
+    expect(await cleanupDeliveries(env, later(24.1))).toBe(2);
+    expect(docs("delivery_quotes")).toHaveLength(0);
+    expect(docs("deliveries")[0]).toMatchObject({ fee: 4500, pricing: { petrolPrice: 3700 } });
+  });
+
+  it("takes a small batch at a time", async () => {
+    for (let i = 0; i < 25; i++) merge(`delivery_quotes/q${i}`, { expiresAt: "2026-12-01T00:00:00.000Z" });
+    expect(await cleanupDeliveries(env, NOW)).toBe(20);
+    expect(await cleanupDeliveries(env, NOW)).toBe(5);
   });
 });
 

@@ -784,5 +784,7 @@ service cloud.firestore {
     match /delivery_links/{token} { allow read, write: if false; }
     match /delivery_interest/{id} { allow read, write: if false; }
     match /delivery_rate/{id} { allow read, write: if false; }
+    // Trusted sender numbers with a higher daily limit (edited in the Firebase console).
+    match /delivery_trusted/{phone} { allow read, write: if false; }
   }
 }

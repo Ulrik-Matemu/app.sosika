@@ -14,7 +14,8 @@ import { Hono, type Context } from "hono";
 import type { Env, Variables } from "../lib/env";
 import { dbFor } from "../lib/db";
 import { HttpError, failedPrecondition, notFound, permissionDenied, unauthenticated } from "../lib/errors";
-import { loadDeliveryConfig, type DeliveryConfig } from "../lib/deliveryConfig";
+import { limitFor, loadDeliveryConfig, type DeliveryConfig } from "../lib/deliveryConfig";
+import { eatDay } from "../lib/metrics";
 import { fuelFor, priceForRoadKm, straightKm } from "../lib/deliveryPricing";
 import { resolveTrip, townsAt } from "../lib/towns";
 import { parsePerson, parsePlace, parseRequest, type Place } from "../lib/deliveryValidate";
@@ -27,7 +28,6 @@ type Ctx = Context<App>;
 type Doc = Record<string, unknown>;
 
 export const QUOTE_TTL_MS = 15 * 60_000;
-export const REQUESTS_PER_PHONE_PER_DAY = 5;
 /** No 0/O or 1/I: people read these out on the phone. */
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -115,7 +115,7 @@ const reply = (d: Doc) => ({ success: true, code: String(d.code), status: String
 deliveryRoutes.post("/delivery/request", async (c) => {
   const config = await openConfig(c);
   const b = await body(c);
-  const input = parseRequest(b, config.maxValueTzs);
+  const input = parseRequest(b, config.maxValueTzs, config.mode === "LIVE");
   const db = dbFor(c.env);
 
   // The id covers the key and the phone, so a retry finds its own delivery and nobody else's.
@@ -130,7 +130,7 @@ deliveryRoutes.post("/delivery/request", async (c) => {
 
   const now = new Date();
   const senderKey = (await sha256(input.sender.phone)).slice(0, 32);
-  const ratePath = `delivery_rate/r_${senderKey}_${now.toISOString().slice(0, 10)}`;
+  const ratePath = `delivery_rate/r_${senderKey}_${eatDay(now)}`;
   const token = hex(random(16));
 
   const result = await db.runTransaction(async (tx) => {
@@ -145,7 +145,8 @@ deliveryRoutes.post("/delivery/request", async (c) => {
     if (!config.towns.some((t) => t.id === quote.townId && t.status === "open")) throw failedPrecondition("We're not taking requests in this town right now.");
 
     const sentToday = Number((await tx.get(ratePath))?.count) || 0;
-    if (sentToday >= REQUESTS_PER_PHONE_PER_DAY) throw new HttpError(429, "resource-exhausted", "That's the limit for today. Call us if you need more.");
+    const limit = limitFor(config.dailyRequestLimit, await tx.get(`delivery_trusted/${input.sender.phone}`));
+    if (sentToday >= limit) throw new HttpError(429, "resource-exhausted", "That's the limit for today. Call us if you need more.");
 
     const status = live ? "requested" : "interest";
     const delivery = {
@@ -157,7 +158,7 @@ deliveryRoutes.post("/delivery/request", async (c) => {
       pickup: { ...(quote.pickup as Place), landmark: input.landmarks.pickup || (quote.pickup as Place).landmark },
       dropoff: { ...(quote.dropoff as Place), landmark: input.landmarks.dropoff || (quote.dropoff as Place).landmark },
       sender: input.sender,
-      receiver: input.receiver,
+      ...(input.receiver ? { receiver: input.receiver } : {}),
       item: { ...input.item, hasPhoto: false },
       feePayer: input.feePayer,
       // Fixed here for good: nothing recalculates an accepted price.
