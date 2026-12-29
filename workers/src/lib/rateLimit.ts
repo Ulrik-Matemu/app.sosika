@@ -17,7 +17,7 @@ export interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-type LimiterName = "RL_EXPENSIVE" | "RL_NOTIFY";
+type LimiterName = "RL_EXPENSIVE" | "RL_NOTIFY" | "RL_PUBLIC_READ";
 
 /** `keyOf` overrides the default per-IP key (e.g. per token behind a proxy). */
 export function rateLimit(

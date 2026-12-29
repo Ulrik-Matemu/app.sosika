@@ -45,7 +45,8 @@ app.use("/photoSubmissionStatus", rateLimit("RL_NOTIFY", "reads"));
 app.use("/delivery/quote", rateLimit("RL_EXPENSIVE", "dquote"));
 app.use("/delivery/request", rateLimit("RL_NOTIFY", "drequest"));
 app.use("/delivery/interest", rateLimit("RL_NOTIFY", "dinterest"));
-app.use("/delivery/config", rateLimit("RL_EXPENSIVE", "dconfig"));
+// Read on every visit to the home page, and many phones share one IP: a much higher limit.
+app.use("/delivery/config", rateLimit("RL_PUBLIC_READ", "dconfig"));
 app.use("/delivery/location-link", rateLimit("RL_NOTIFY", "dlink"));
 app.use("/delivery/location-link/open", rateLimit("RL_NOTIFY", "dlinkuse"));
 app.use("/delivery/location-link/answer", rateLimit("RL_NOTIFY", "dlinkuse"));

@@ -23,7 +23,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // The item-delivery screens and their words are fetched when opened,
         // not downloaded in the background for every food customer.
-        globIgnores: ["**/RidePage-*", "**/SendFlow-*", "**/ReceiverPage-*", "**/delivery-*", "**/en-*", "**/sw-*"],
+        globIgnores: ["**/RidePage-*", "**/SendFlow-*", "**/ReceiverPage-*", "**/PlaceSearch-*", "**/useTurnstile-*", "**/en-*", "**/sw-*"],
         // /v/* are vendor order pages served by the Worker through Netlify's
         // proxy (public/_redirects). The service worker must not answer them
         // with the SPA shell or cache them.

@@ -36,6 +36,7 @@ export interface Env {
   /** Rate limiters ([[ratelimits]] in wrangler.toml). Optional so tests run without them. */
   RL_EXPENSIVE?: RateLimitBinding;
   RL_NOTIFY?: RateLimitBinding;
+  RL_PUBLIC_READ?: RateLimitBinding;
 }
 
 export function firestoreServiceAccount(env: Env): ServiceAccount {

@@ -59,6 +59,11 @@ name = "RL_NOTIFY"
 namespace_id = "1102"
 simple = { limit = 20, period = 60 }
 
+[[ratelimits]]
+name = "RL_PUBLIC_READ"
+namespace_id = "1103"
+simple = { limit = 600, period = 60 }
+
 # Secrets (set via `wrangler secret put <NAME>`, never written here):
 #   GEMINI_API_KEY
 #   SENDAFRICA_API_KEY   (SendAfrica dashboard -> Developer -> API Keys)
@@ -101,3 +106,8 @@ simple = { limit = 30, period = 60 }
 name = "RL_NOTIFY"
 namespace_id = "2102"
 simple = { limit = 20, period = 60 }
+
+[[env.dev.ratelimits]]
+name = "RL_PUBLIC_READ"
+namespace_id = "2103"
+simple = { limit = 600, period = 60 }
