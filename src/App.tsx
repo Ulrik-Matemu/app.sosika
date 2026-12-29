@@ -57,6 +57,7 @@ const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
 const ImpersonatePage = lazy(() => import("./pages/ImpersonatePage"));
 // Item delivery: downloaded only when opened.
 const RidePage = lazy(() => import("./pages/send/RidePage"));
+const SendFlow = lazy(() => import("./pages/send/SendFlow"));
 
 const later = (page: React.ReactNode) => <Suspense fallback={<div className="min-h-screen bg-ground" />}>{page}</Suspense>;
 
@@ -80,6 +81,15 @@ function AnimatedRoutes() {
           <Route path="/admin/*" element={<AdminApp />} />
         </Routes>
       </Suspense>
+    );
+  }
+
+  // One screen with steps inside it: not remounted on each step like the pages below.
+  if (location.pathname === "/send" || location.pathname.startsWith("/send/")) {
+    return later(
+      <Routes>
+        <Route path="/send/*" element={<SendFlow />} />
+      </Routes>
     );
   }
 

@@ -24,7 +24,7 @@ function set(lang: Lang) {
 const loaders = { en: () => import("../../i18n/en"), sw: () => import("../../i18n/sw") };
 const loaded: Partial<Record<Lang, Dictionary>> = {};
 
-/** `t` is null until the words have arrived, and while `enabled` is false. */
+/** `t` is null until words have arrived, and while `enabled` is false. While switching, the old words stay. */
 export function useI18n(enabled = true): { lang: Lang; t: Dictionary | null; toggle: () => void } {
   const lang = useSyncExternalStore(
     (l) => {
@@ -34,7 +34,7 @@ export function useI18n(enabled = true): { lang: Lang; t: Dictionary | null; tog
     read
   );
   const [, refresh] = useState(0);
-  const t = enabled ? (loaded[lang] ?? null) : null;
+  const t = enabled ? (loaded[lang] ?? loaded[lang === "sw" ? "en" : "sw"] ?? null) : null;
 
   useEffect(() => {
     if (!enabled) return;

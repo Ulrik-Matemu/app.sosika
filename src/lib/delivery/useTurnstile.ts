@@ -42,6 +42,7 @@ function loadScript() {
 export function useTurnstile() {
   const ref = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
+  const host = useRef<HTMLDivElement | null>(null);
   const waiting = useRef<{ resolve(t: string): void; reject(e: Error): void } | null>(null);
 
   useEffect(() => {
@@ -59,6 +60,12 @@ export function useTurnstile() {
     });
     const turnstile = window.turnstile;
     if (!turnstile || !ref.current) throw new DeliveryError("bot-check-failed");
+    // The div can be removed and drawn again; the widget has to follow it.
+    if (widget.current && host.current !== ref.current) {
+      turnstile.remove(widget.current);
+      widget.current = null;
+    }
+    host.current = ref.current;
     widget.current ??= turnstile.render(ref.current, {
       sitekey: SITE_KEY,
       execution: "execute",
