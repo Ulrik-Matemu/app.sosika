@@ -12,6 +12,7 @@ import posthog from "../../lib/posthog";
 import DetailsPage from "./DetailsPage";
 import { DraftProvider } from "./draftStore";
 import MapPage from "./MapPage";
+import NotOpenPage from "./NotOpenPage";
 import PlacePage from "./PlacePage";
 import SavedPage from "./SavedPage";
 import StartPage from "./StartPage";
@@ -56,6 +57,7 @@ export default function SendFlow() {
         <Route path="dropoff" element={<PlacePage key="dropoff" {...shared} lang={lang} side="dropoff" />} />
         <Route path="map/:side" element={<MapPage t={t} />} />
         <Route path="details" element={<DetailsPage {...shared} lang={lang} config={config} />} />
+        <Route path="not-open" element={<NotOpenPage {...shared} lang={lang} config={config} />} />
         <Route path="saved" element={<SavedPage {...shared} />} />
         <Route path="*" element={<Navigate to="/send" replace />} />
       </Routes>
