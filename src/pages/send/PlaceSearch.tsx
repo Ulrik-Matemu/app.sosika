@@ -20,7 +20,10 @@ export default function PlaceSearch({ t, label, onPick }: Props) {
   const [used, setUsed] = useState(false);
   return (
     <div>
-      <Field label={label} placeholder={t.places.searchExample} value={query} autoComplete="off" onFocus={() => setUsed(true)} onChange={(e) => setQuery(e.target.value)} />
+      <Field label={label} placeholder={t.places.searchExample} value={query} autoComplete="off" onFocus={() => setUsed(true)} onChange={(e) => {
+        setQuery(e.target.value);
+        setUsed(true);
+      }} />
       {used && (
         <MapProvider>
           <Results t={t} query={query.trim()} onPick={onPick} />

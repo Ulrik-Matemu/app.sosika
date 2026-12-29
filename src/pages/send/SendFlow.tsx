@@ -22,7 +22,9 @@ export default function SendFlow() {
   const { config, failed, retry } = useConfig();
   const { pathname } = useLocation();
 
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  useEffect(() => {
+    window.scrollTo(0, 0); // braces matter: newer browsers return a promise here
+  }, [pathname]);
   const mode = config?.mode;
   useEffect(() => {
     if (mode && mode !== "OFF") posthog.capture("delivery_opened", { source: "public", mode });

@@ -144,7 +144,7 @@ export default function MoodSelection() {
         {/* Greeting */}
         <motion.div variants={itemVariants} className="mb-6">
           <h2 className="text-[30px] font-bold text-content leading-[1.1] tracking-tight">
-            {h ? greeting() : `${getGreeting()}.`}
+            {h ? greeting() : <>{getGreeting()}.</>}
           </h2>
           <p className="text-content-muted text-base font-normal mt-1.5">
             {h?.mood ?? "What are you in the mood for?"}
