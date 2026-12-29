@@ -41,7 +41,7 @@ const sw: Dictionary = {
     seeBreakfast: "Ona kifungua kinywa karibu nawe",
     seeLunch: "Ona chakula karibu nawe", // design
     seeDinner: "Ona chakula cha usiku karibu nawe",
-    dropEyebrow: "Mwisho · Ijumaa 11:00", // design
+    dropEyebrow: "Mwisho · Ijumaa 11:00",
     dropTitle: "Agiza Biryani ya Ijumaa", // design
     liveNow: "Ipo sasa",
     countdown: "siku {days}, saa {hours}",
