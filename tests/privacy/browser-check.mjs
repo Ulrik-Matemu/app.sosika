@@ -34,7 +34,7 @@ const CANARIES = {
   email: /canary(@|%40)example\.com/i,
   "query string": /qs_canary/,
   "url fragment": /hash_canary/,
-  "order id in path": /OrderCanary123/,
+  "order id": /OrderCanary123|SHRT5/,
 };
 
 Object.assign(process.env, {
@@ -156,6 +156,9 @@ async function main() {
     posthog.capture("location_selected", { address: "Canary Street 42", lat: -3.3869123, lng: 36.6829456 });
     posthog.capture("search_submitted", { query: "chips 0712 000 111 canary@example.com -3.3869123, 36.6829456" });
     logEvent(analytics, "reached_checkout", { userId: null, phone: "255712000111" });
+    // Order ids, as a careless caller might pass them. An id opens the order.
+    posthog.capture("order_placed", { orderId: "OrderCanary123", order_id: "OrderCanary123", note: "saved orders/OrderCanary123", total: 1 });
+    logEvent(analytics, "probe_ids", { orderId: "OrderCanary123", order_id: "OrderCanary123", link: "/track/OrderCanary123" });
   })()`);
 
   // Autocapture: personal data in text, attributes and links, then clicks.
@@ -164,11 +167,15 @@ async function main() {
     box.innerHTML = '<button id="a" title="Canary Street 42" aria-label="Call 0712000111" data-phone="0712000111">Deliver to Canary Street 42, 0712 000 111</button>' +
       '<a id="b" href="https://wa.me/255712000111?text=qs_canary">WhatsApp</a>' +
       '<a id="c" href="tel:+255712000111">+255 712 000 111</a>' +
-      '<a id="d" href="https://www.google.com/maps?q=-3.3869123,36.6829456">Canary Street 42</a>';
+      '<a id="d" href="https://www.google.com/maps?q=-3.3869123,36.6829456">Canary Street 42</a>' +
+      '<a id="e" href="https://wa.me/255760000000?text=Order%20SHRT5%20(ID%3A%20OrderCanary123)">Support</a>' +
+      '<a id="f" href="/track/OrderCanary123">Track</a>';
     document.body.prepend(box);
-    box.addEventListener("click", (e) => e.preventDefault());
-    for (const id of ["a", "b", "c", "d"]) document.getElementById(id).click();
+    // Cancel navigation last, so Google's own link listener sees a normal click.
+    window.addEventListener("click", (e) => e.preventDefault());
+    for (const id of ["a", "b", "c", "d", "e", "f"]) document.getElementById(id).click();
     setTimeout(() => { throw new Error("Could not notify 255712000111 at canary@example.com"); }, 0);
+    setTimeout(() => { throw new Error("No permission for orders/OrderCanary123"); }, 0);
   })()`);
   await sleep(1500);
 

@@ -11,6 +11,7 @@ import {
   AlertCircle,
   Loader2
 } from "lucide-react";
+import { openPrivately } from "../../lib/openPrivately";
 
 
 interface OrderItem {
@@ -272,20 +273,20 @@ export default function TrackOrderPage() {
 
         {/* Call kitchen / WhatsApp */}
         <div className="flex gap-2.5">
-          <a
-            href={`tel:${order.phone}`}
+          <button
+            type="button"
+            onClick={() => openPrivately(`tel:${order.phone}`)}
             className="flex-1 text-center border border-edge-3 rounded-[15px] py-3.5 text-[13px] font-semibold text-content-secondary"
           >
             Call kitchen
-          </a>
-          <a
-            href={getWhatsAppSupportUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
+          </button>
+          <button
+            type="button"
+            onClick={() => openPrivately(getWhatsAppSupportUrl())}
             className="flex-1 text-center border border-edge-3 rounded-[15px] py-3.5 text-[13px] font-semibold text-content-secondary"
           >
             WhatsApp
-          </a>
+          </button>
         </div>
 
         {/* Photo reward nudge */}

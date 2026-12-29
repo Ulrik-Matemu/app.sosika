@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { cleanPath, cleanUrl, scrub } from "../../src/lib/analyticsPrivacy.ts";
+import { cleanPath, cleanUrl, randomRef, scrub } from "../../src/lib/analyticsPrivacy.ts";
 
 test("phone numbers in any usual form are removed", () => {
   for (const p of ["0712000111", "0712 000 111", "0612-000-111", "255712000111", "+255 712 000 111", "(0712) 000111"]) {
@@ -55,6 +55,28 @@ test("personal property names are dropped at any depth, including in keys", () =
   });
 });
 
+test("order ids are removed from properties, paths, links and messages", () => {
+  const id = "aB3dE6gH9jK2mN5pQ8sT"; // the shape of a Firestore id
+  const out = scrub({
+    orderId: id, order_id: id, orderIds: [id], trackingToken: id,
+    $current_url: `https://app.sosika.co.tz/track/${id}`,
+    $pathname: `/track/${id}`,
+    $elements_chain: `a:attr__href="/track/${id}"`,
+    message: `No permission for orders/${id}.`,
+    $external_click_url: `https://wa.me/255760000000?text=ID%3A%20${id}`,
+  });
+  assert.ok(!JSON.stringify(out).includes(id), JSON.stringify(out));
+});
+
+test("source file names in stack traces survive", () => {
+  const frame = "https://app.sosika.co.tz/src/pages/orders/TrackOrderPage.tsx";
+  assert.equal(cleanUrl(frame), frame);
+});
+
+test("randomRef differs each time", () => {
+  assert.equal(new Set(Array.from({ length: 500 }, randomRef)).size, 500);
+});
+
 test("Dates are left alone", () => {
   const d = new Date(0);
   assert.equal(scrub({ timestamp: d }).timestamp, d);
@@ -68,7 +90,7 @@ const sources = (dir: string): string[] =>
   });
 
 test("no capture or logEvent call names personal data", () => {
-  const forbidden = /\b(phone\w*|formattedPhone|guestPhone|email|address|displayLocation|lat|lng|latitude|longitude|coords|locationCoords|rawCoordinates|href)\b/i;
+  const forbidden = /\b(phone\w*|formattedPhone|guestPhone|email|address|displayLocation|lat|lng|latitude|longitude|coords|locationCoords|rawCoordinates|href|orderIds?|order_ids?|docRef|generatedOrderId)\b/i;
   const bad: string[] = [];
   for (const file of sources("src")) {
     const code = readFileSync(file, "utf8");
@@ -85,4 +107,13 @@ test("no capture or logEvent call names personal data", () => {
 test("Firebase events only go through the filtered logEvent", () => {
   const direct = sources("src").filter((f) => !f.endsWith("src/firebase.ts") && /from ["']firebase\/analytics["']/.test(readFileSync(f, "utf8")));
   assert.deepEqual(direct, []);
+});
+
+// Google can record the address of a clicked link, so links built from data are buttons.
+test("no customer link puts data in its address", () => {
+  const bad = sources("src")
+    .filter((f) => !/[\\/](admin|vendor-portal)[\\/]/.test(f))
+    .filter((f) => !f.endsWith("referral.tsx")) // imported by nothing
+    .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/href=\{(get\w*Url\(|`(tel|mailto):\$\{(order|phone)|`https:\/\/wa\.me\/[^`]*\?text=\$\{)/g)].map((m) => `${f}: ${m[0]}`));
+  assert.deepEqual(bad, []);
 });
