@@ -28,7 +28,6 @@ export function initPostHog() {
     mask_all_element_attributes: true,
     // A replay records the screen itself (saved places, order pages, maps).
     disable_session_recording: true,
-    disable_capture_url_hashes: true,
     // The app uses no feature flags, and that request sends the first-visit URL
     // without passing through before_send.
     advanced_disable_feature_flags: true,
