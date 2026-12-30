@@ -25,7 +25,7 @@ PUBLIC_APP_URL = "https://app.sosika.co.tz"
 
 # SendAfrica sender ID shown on every SMS (lib/sms.ts). Must be approved in
 # the SendAfrica dashboard first; empty = SendAfrica's default "SENDAFRICA".
-SMS_SENDER_ID = ""
+SMS_SENDER_ID = "SOSIKA D"
 
 # PostHog query API for the admin Web page (lib/posthogQuery.ts). Host is the
 # app host of your PostHog region: https://us.posthog.com or
